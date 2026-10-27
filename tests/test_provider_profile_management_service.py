@@ -383,3 +383,29 @@ def test_set_health_status_does_not_require_a_secret_reference() -> None:
     updated = service.set_health_status("flow-no-secret", ProviderHealthStatus.HEALTHY)
 
     assert updated.health_status == ProviderHealthStatus.HEALTHY
+
+
+def test_a_key_with_non_ascii_characters_is_refused_with_a_clear_message() -> None:
+    """Live, 2026-10-27: a key pasted as bullets / a long dash saved fine, then every call failed
+    with "'ascii' codec can't encode characters"."""
+
+    import pytest
+
+    from src.models.provider_profile_management import ProviderProfileUpsertCommand
+
+    base = {
+        "profile_id": "provider.llm.claude",
+        "display_name": "Claude",
+        "provider_name": "claude",
+        "category": "llm",
+    }
+
+    with pytest.raises(ValueError, match="plain letters, digits or symbols"):
+        ProviderProfileUpsertCommand(**base, secret_value="sk-a" + "\u2022" * 30)
+
+    with pytest.raises(ValueError, match="copied"):
+        ProviderProfileUpsertCommand(**base, secret_value="sk-ant\u2014api03")
+
+    ok = ProviderProfileUpsertCommand(**base, secret_value="  sk-ant-api03-abc123  ")
+
+    assert ok.secret_value == "sk-ant-api03-abc123"

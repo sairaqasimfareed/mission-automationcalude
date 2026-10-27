@@ -105,6 +105,22 @@ class ProviderProfileUpsertCommand(BaseModel):
 
         return cleaned or None
 
+    @field_validator("secret_value")
+    @classmethod
+    def _secret_is_plain_text(cls, value: str | None) -> str | None:
+        # A key is sent in an HTTP header, which only carries plain ASCII. One copied from a masked box
+        # (bullets) or a formatted page (a long dash, a hidden character) saved fine and then failed
+        # every call with "'ascii' codec can't encode characters" (live, 2026-10-27).
+        if value is not None and not value.isascii():
+            raise ValueError(
+                "The key contains characters that are not plain letters, digits or symbols "
+                "(for example bullets, a long dash or a hidden character) - it was probably copied "
+                "from a masked box or a formatted page. Copy the key again from the provider's "
+                "website and paste it as plain text."
+            )
+
+        return value
+
     @field_validator("profile_id", "display_name", "provider_name")
     @classmethod
     def _clean_required_text(cls, value: str) -> str:
