@@ -112,7 +112,7 @@ def test_with_no_source_or_a_failing_one_nothing_is_added() -> None:
 # ------------------------------------------------------- through the compiler
 
 
-def _prompt_text(project_look: ProjectLook | None) -> str:
+def _prompt_text(project_look: ProjectLook | None, style_line: str = "") -> str:
     package = CinematicPromptCompilationService().compile(
         scenes=[_scene(1)],
         shot_plan=_shot_plan(),
@@ -120,6 +120,7 @@ def _prompt_text(project_look: ProjectLook | None) -> str:
         production_semantic_brief=None,
         script_lock_hash="hash123",
         project_look=project_look,
+        style_line=style_line,
     )
     prompt = package.prompt_for_scene(1)
     assert prompt is not None
@@ -132,6 +133,33 @@ def test_every_compiled_prompt_starts_with_the_style_line() -> None:
 
     for look in (None, ProjectLook(color_palette="slate and ink")):
         assert _prompt_text(look).startswith(_LINE)
+
+
+def test_a_projects_own_style_line_wins_over_the_default_from_settings() -> None:
+    """Every project has its own style (live, 2026-10-28): a map documentary and a cartoon cannot share
+    one line saved for the whole machine."""
+
+    set_style_line_source(lambda: _LINE)
+    own = "Engraved antique map, sepia ink on parchment, never photorealistic people"
+
+    assert _prompt_text(None, style_line=own).startswith(own)
+    assert _LINE not in _prompt_text(None, style_line=own)
+    # a project with no line of its own still gets the default
+    assert _prompt_text(None, style_line="").startswith(_LINE)
+    assert _prompt_text(None, style_line="   ").startswith(_LINE)
+
+
+def test_a_project_remembers_its_own_style_line() -> None:
+    from src.models.video_job import VideoJob
+
+    job = VideoJob(project_name="P", channel_name="C", niche="n", topic="T")
+    assert job.style_line == ""
+
+    job.style_line = "Hand-drawn"
+
+    assert (
+        VideoJob.model_validate_json(job.model_dump_json()).style_line == "Hand-drawn"
+    )
 
 
 def test_without_a_style_line_the_prompt_is_as_before() -> None:
@@ -158,7 +186,7 @@ def test_the_settings_box_shows_the_saved_line_and_saves_a_new_one(
 
     edit.setText(f"  {_LINE}  ")
     next(
-        b for b in view.findChildren(QPushButton) if b.text() == "Save style line"
+        b for b in view.findChildren(QPushButton) if b.text() == "Save default"
     ).click()
 
     assert store.load() == _LINE and edit.text() == _LINE
@@ -169,6 +197,4 @@ def test_settings_without_the_style_line_hooks_has_no_such_box(
 ) -> None:
     view = SettingsView(get_configuration=_configuration)
 
-    assert not [
-        b for b in view.findChildren(QPushButton) if b.text() == "Save style line"
-    ]
+    assert not [b for b in view.findChildren(QPushButton) if b.text() == "Save default"]

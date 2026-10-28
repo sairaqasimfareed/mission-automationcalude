@@ -287,3 +287,40 @@ def test_negative_estimated_cost_is_rejected() -> None:
             llm_service=_StubLLMService(content=""),  # type: ignore[arg-type]
             estimated_cost_usd=-1.0,
         )
+
+
+def _scene_block(number: int, entities: str) -> str:
+    return (
+        f"SCENE: {number}\n"
+        "WARDROBE: none\nCONDITION: calm\nLOCATION: the chart room\n"
+        "TIME_OF_DAY: night\nWEATHER: none\nLIGHTING: amber lamp\n"
+        "PROPS: map\nVEHICLES: none\n"
+        f"SHOT_ACTION: shot {number}\n"
+        f"ENTITIES_PRESENT: {entities}\nON_SCREEN_ENTITIES: {entities}"
+    )
+
+
+def test_blocks_that_are_not_separated_by_dashes_are_each_read_as_a_scene() -> None:
+    """Live, 2026-10-28: a 17-scene project got a real entry for scene 1 only; the model had written the
+    blocks back to back, so the whole answer was one block and the rest got placeholders.
+    """
+
+    scenes = [_scene(n, f"Narration {n}.") for n in (1, 2, 3)]
+    blank_line_separated = "\n\n".join(
+        _scene_block(n, "Henry Briggs" if n != 2 else "none") for n in (1, 2, 3)
+    )
+    glued_together = "\n".join(_scene_block(n, "Henry Briggs") for n in (1, 2, 3))
+
+    for content in (blank_line_separated, glued_together):
+        stub = _StubLLMService(content=content)
+        bible = VisualContinuityService(llm_service=stub).build(  # type: ignore[arg-type]
+            scenes=scenes,
+            continuity_bible=_continuity_bible(),
+            script_lock_hash="a" * 64,
+        )
+
+        assert [e.shot_action for e in bible.clip_entries] == [
+            "shot 1",
+            "shot 2",
+            "shot 3",
+        ]

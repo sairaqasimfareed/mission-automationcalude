@@ -1965,11 +1965,11 @@ class ClipWorkspaceView(QWidget):
             lengths = [clip.duration_seconds for clip in clips]
 
             if len(lengths) == 1:
-                return f"clip {lengths[0]}s{narration_text}"
+                return f"clip {lengths[0]:g}s{narration_text}"
 
             return (
-                f"clips {' + '.join(f'{n}s' for n in lengths)} = "
-                f"{sum(lengths)}s{narration_text}"
+                f"clips {' + '.join(f'{n:g}s' for n in lengths)} = "
+                f"{sum(lengths):g}s{narration_text}"
             )
 
         provider = resolve_scene_video_provider(job, scene)
@@ -1991,7 +1991,7 @@ class ClipWorkspaceView(QWidget):
         return f"planned {rules.single_clip_seconds(seconds):.0f}s{narration_text}"
 
     @staticmethod
-    def _short_clip_lengths(job: VideoJob, scene: Scene) -> tuple[int, float] | None:
+    def _short_clip_lengths(job: VideoJob, scene: Scene) -> tuple[float, float] | None:
         """(clip seconds, voice seconds) when this scene's clip(s) no longer cover its voice."""
 
         narration = scene.real_narration_duration_seconds
@@ -2005,10 +2005,12 @@ class ClipWorkspaceView(QWidget):
             if clip.scene_number == scene.scene_number
         ]
 
-        if not lengths or sum(lengths) >= narration - 0.5:
+        total = sum(lengths, 0.0)
+
+        if not lengths or total >= narration - 0.5:
             return None
 
-        return sum(lengths), narration
+        return total, narration
 
     @staticmethod
     def _too_short_text(job: VideoJob, scene: Scene) -> str | None:
@@ -2405,7 +2407,7 @@ class ClipWorkspaceView(QWidget):
         )
         summary_layout.addWidget(
             small_muted(
-                f"{clip.duration_seconds}s"
+                f"{clip.duration_seconds:g}s"
                 f" · {clip.local_file or clip.source_url or 'no file yet'}"
             )
         )

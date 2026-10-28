@@ -38,7 +38,7 @@ class VideoClip(MissionBaseModel):
 
     source_type: SceneSourceType
 
-    duration_seconds: int
+    duration_seconds: float
     prompt: str = ""
 
     provider: str | None = None

@@ -512,6 +512,9 @@ class VideoJob(MissionBaseModel):
     # Short scenes: the script is written in short sentences and the planner cuts scenes at about
     # 6 s of narration (more, shorter clips; merging is ignored). Off = planning as it always was.
     short_scenes: bool = False
+    # This project's own style line (see src/services/style_line_store.py); empty = the default saved in
+    # Settings. Added as the first words of every compiled prompt.
+    style_line: str = ""
     keep_beat_lines: bool = True
 
     # Content-aware sound design (scene-specific SFX cues + a music

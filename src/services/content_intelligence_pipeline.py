@@ -1910,6 +1910,7 @@ class ContentIntelligencePipeline:
             duration_seconds_resolver=flow_clip_profile_for(job.video_provider).clamp,
             project_look=job.project_look,
             scene_detail_plan=job.scene_detail_plan,
+            style_line=job.style_line,
             scene_visuals=job.current_scene_visuals,
         )
 

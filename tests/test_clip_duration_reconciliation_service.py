@@ -182,8 +182,9 @@ def test_an_ai_clip_much_longer_than_a_short_voice_is_cut_not_left_at_ten_second
 
     result = service.reconcile(scenes=[scene], clips=[clip])
 
-    # 3.0 s of voice + the 0.7 s crossfade overlap = 3.7 s, rounded up to 4 s.
-    assert result.clips[0].duration_seconds == 4
+    # 3.0 s of voice + the 0.7 s crossfade overlap = 3.7 s - exactly, not rounded up to a whole second:
+    # the clip is made after the voice, so the picture has no reason to outlast it.
+    assert result.clips[0].duration_seconds == 3.7
     assert result.errors == []
     assert len(commands) == 1
 
@@ -256,7 +257,8 @@ def test_an_ai_clip_shorter_than_its_voice_is_held_on_its_last_frame(
         ],
     )
 
-    assert result.clips[0].duration_seconds == 11
+    # 9.7 s of voice + the 0.7 s crossfade = 10.4 s
+    assert result.clips[0].duration_seconds == 10.4
     assert result.clips[0].local_file is not None
     assert result.clips[0].local_file.endswith("_held.mp4")
     assert "tpad=stop_mode=clone" in " ".join(commands[0])
@@ -273,7 +275,7 @@ def test_an_ai_clip_that_already_covers_its_voice_is_left_alone(
     )
 
     result = service.reconcile(
-        scenes=[_scene(1, real_narration_duration_seconds=8.9)],
+        scenes=[_scene(1, real_narration_duration_seconds=9.3)],
         clips=[
             _clip(
                 1,
@@ -307,8 +309,8 @@ def test_the_pause_after_a_line_is_part_of_how_long_an_ai_clip_must_be(
     without_pause = service.reconcile(scenes=[scene], clips=[clip])
     with_pause = service.reconcile(scenes=[scene], clips=[clip], hold_seconds=1.0)
 
-    assert without_pause.clips[0].duration_seconds == 6
-    assert with_pause.clips[0].duration_seconds == 7
+    assert without_pause.clips[0].duration_seconds == 5.7
+    assert with_pause.clips[0].duration_seconds == 6.7
 
 
 def _ai_clip(tmp_path: Path, seconds: int) -> VideoClip:
@@ -328,21 +330,21 @@ def test_an_ai_clip_far_longer_than_its_voice_is_cut_to_voice_plus_pause_and_cro
         frame_extraction_service=frame_extraction
     )
 
-    # 5.5 s of voice, a 0.4 s pause and the 0.7 s crossfade overlap: 6.6 s, rounded up to 7 s.
+    # 5.5 s of voice, a 0.4 s pause and the 0.7 s crossfade overlap: 6.6 s exactly.
     result = service.reconcile(
         scenes=[_scene(1, real_narration_duration_seconds=5.5)],
         clips=[_ai_clip(tmp_path, 10)],
         hold_seconds=0.4,
     )
 
-    assert result.clips[0].duration_seconds == 7
+    assert result.clips[0].duration_seconds == 6.6
     assert result.clips[0].local_file is not None
     assert result.clips[0].local_file.endswith("_trimmed.mp4")
-    assert "-t" in commands[0] and commands[0][commands[0].index("-t") + 1] == "7.000"
-    assert any("cut to 7s" in warning for warning in result.warnings)
+    assert "-t" in commands[0] and commands[0][commands[0].index("-t") + 1] == "6.600"
+    assert any("cut to 6.6s" in warning for warning in result.warnings)
 
 
-def test_an_ai_clip_within_a_second_of_what_it_needs_is_left_alone(
+def test_an_ai_clip_within_a_tenth_of_a_second_of_what_it_needs_is_left_alone(
     tmp_path: Path,
 ) -> None:
     frame_extraction, commands = _frame_extraction_service(tmp_path)
@@ -351,7 +353,7 @@ def test_an_ai_clip_within_a_second_of_what_it_needs_is_left_alone(
     )
 
     result = service.reconcile(
-        scenes=[_scene(1, real_narration_duration_seconds=8.4)],
+        scenes=[_scene(1, real_narration_duration_seconds=9.3)],
         clips=[_ai_clip(tmp_path, 10)],
     )
 

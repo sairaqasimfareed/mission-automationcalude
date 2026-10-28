@@ -10,6 +10,7 @@ from src.models.scene import Scene
 from src.models.video_clip import VideoClip
 from src.services.asset_provenance_service import AssetProvenanceService
 from src.services.frame_extraction_service import FrameExtractionService
+from src.services.scene_hold import CROSSFADE_ALLOWANCE_SECONDS
 from src.shared.logger import logger
 
 # Real-world finding, 2026-09-30: nothing in the render pipeline ever
@@ -37,7 +38,12 @@ _TOLERANCE_SECONDS = 0.5
 # between two scenes overlaps them; 0.7 s in the genres' own transitions). A voice therefore has to
 # finish this much before the clip does, or it runs into the next voice (seen live, 2026-10-20: a clip
 # only 0.6 s longer than its voice still overlapped the next one).
-_TRANSITION_ALLOWANCE_SECONDS = 0.7
+_TRANSITION_ALLOWANCE_SECONDS = CROSSFADE_ALLOWANCE_SECONDS
+
+# An AI clip is cut to its voice plus the crossfade (and the hold, when one is chosen) to the hundredth
+# of a second: the clip is made after the voice, so there is no reason for the picture to outlast it.
+# Anything within this much of that length is left alone (a re-encode is not worth a tenth of a second).
+_AI_TRIM_TOLERANCE_SECONDS = 0.15
 
 # A visual-only scene's clip may run this much past its planned length before it is cut back.
 _SILENT_SCENE_SLACK_SECONDS = 2.0
@@ -311,15 +317,16 @@ class ClipDurationReconciliationService:
         planned length + 2 s) is cut down to that - never below it. Best effort: a failure keeps the clip.
         """
 
-        if float(clip.duration_seconds) <= limit_seconds + self._tolerance_seconds:
+        if float(clip.duration_seconds) <= limit_seconds + _AI_TRIM_TOLERANCE_SECONDS:
             return clip
 
         trimmed = self._trim(clip=clip, target_seconds=limit_seconds)
 
-        if trimmed is not clip:
+        # Cutting a clip down to its voice is the normal case now; only a big cut is worth a note.
+        if trimmed is not clip and float(clip.duration_seconds) - limit_seconds > 2.0:
             warnings.append(
                 f"Scene {clip.scene_number}: the clip ({float(clip.duration_seconds):.0f}s) was longer "
-                f"than {reason}, so it was cut to {limit_seconds:.0f}s."
+                f"than {reason}, so it was cut to {limit_seconds:.1f}s."
             )
 
         return trimmed
@@ -359,14 +366,14 @@ class ClipDurationReconciliationService:
         if narration is None:
             return clip
 
-        limit = math.ceil(
-            narration + _TRANSITION_ALLOWANCE_SECONDS + max(0.0, hold_seconds)
+        limit = round(
+            narration + _TRANSITION_ALLOWANCE_SECONDS + max(0.0, hold_seconds), 2
         )
 
-        if float(clip.duration_seconds) > limit + self._tolerance_seconds:
+        if float(clip.duration_seconds) > limit + _AI_TRIM_TOLERANCE_SECONDS:
             return self._trim_long_ai_clip(
                 clip=clip,
-                limit_seconds=float(limit),
+                limit_seconds=limit,
                 warnings=warnings,
                 reason="its voice, the pause and the crossfade",
             )
@@ -378,7 +385,7 @@ class ClipDurationReconciliationService:
             return clip
 
         source = Path(clip.local_file)
-        target_seconds = math.ceil(needed)
+        target_seconds = round(needed, 2)
         held_path = source.with_name(f"{source.stem}_held{source.suffix}")
 
         try:
@@ -456,7 +463,7 @@ class ClipDurationReconciliationService:
         return clip.model_copy(
             update={
                 "local_file": str(trimmed_path),
-                "duration_seconds": max(1, round(target_seconds)),
+                "duration_seconds": max(1.0, round(target_seconds, 2)),
                 "checksum": checksum,
             }
         )

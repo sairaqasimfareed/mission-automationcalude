@@ -102,16 +102,25 @@ def test_nothing_is_sized_until_the_narration_is_measured() -> None:
     assert clip_sizing_seconds(_job(), _scene(None), _plan_muse) is None
 
 
-def test_the_hold_is_added_to_the_narration() -> None:
-    assert clip_sizing_seconds(_job(), _scene(5.0), _plan_muse) == pytest.approx(5.4)
+def test_the_crossfade_and_the_hold_are_added_to_the_narration() -> None:
+    # 5.0 s of voice + the 0.7 s crossfade into the next scene + the genre's hold
+    assert clip_sizing_seconds(_job(), _scene(5.0), _plan_muse) == pytest.approx(6.1)
+    # the horror genre's 1.0 s pause is capped at half a second of lead-in
     assert clip_sizing_seconds(_job("genre.horror"), _scene(5.0), _plan_muse) == (
-        pytest.approx(6.0)
+        pytest.approx(6.2)
     )
 
 
-def test_no_hold_leaves_the_narration_exactly_as_before() -> None:
-    assert clip_sizing_seconds(_job(hold=0.0), _scene(5.0), _plan_muse) == 5.0
-    assert clip_sizing_seconds(_job("genre.default"), _scene(5.0), _plan_muse) == 5.0
+def test_with_no_hold_the_clip_still_covers_the_crossfade() -> None:
+    """Without it a clip made exactly as long as its voice froze its last picture for the 0.7 s the
+    next scene's picture starts early (live, 2026-10-28)."""
+
+    assert clip_sizing_seconds(_job(hold=0.0), _scene(5.0), _plan_muse) == (
+        pytest.approx(5.7)
+    )
+    assert clip_sizing_seconds(_job("genre.default"), _scene(5.0), _plan_muse) == (
+        pytest.approx(5.7)
+    )
 
 
 def test_the_hold_is_dropped_when_it_would_split_a_muse_scene() -> None:
@@ -131,7 +140,7 @@ def test_a_scene_that_is_already_split_keeps_its_hold_when_the_count_is_unchange
 ):
     sized = clip_sizing_seconds(_job(), _scene(12.0), _plan_muse)
 
-    assert sized == pytest.approx(12.4)
+    assert sized == pytest.approx(13.1)
     assert len(_plan_muse(sized or 0)) == len(_plan_muse(12.0)) == 2
 
 
@@ -169,8 +178,9 @@ def test_muse_is_asked_for_a_clip_that_includes_the_hold(tmp_path: Path) -> None
     held = _muse_prompt(tmp_path, _job("genre.horror"), 4.0)  # 4.0 + 1.0 hold
     plain = _muse_prompt(tmp_path, _job("genre.horror", hold=0.0), 4.0)
 
-    assert "Duration: 5 seconds" in held
-    assert "Duration: 4 seconds" in plain
+    # 4.0 s + the 0.7 s crossfade + 1.0 s hold = 5.7 s -> 6; without the hold 4.7 s -> 5
+    assert "Duration: 6 seconds" in held
+    assert "Duration: 5 seconds" in plain
 
 
 # ------------------------------------------------------------ Project settings
@@ -209,3 +219,11 @@ def test_project_settings_offers_the_hold_and_saves_the_choice(qapp) -> None:  #
 from tests.test_content_studio_content_intelligence_gui import (  # noqa: E402
     qapp as qapp,  # noqa: PLC0414 - fixture
 )
+
+
+def test_the_lead_in_is_the_pause_capped_at_half_a_second() -> None:
+    from src.services.scene_hold import lead_in_seconds
+
+    assert lead_in_seconds(_job("genre.medical")) == pytest.approx(0.4)
+    assert lead_in_seconds(_job("genre.horror")) == 0.5
+    assert lead_in_seconds(_job(hold=0.0)) == 0.0

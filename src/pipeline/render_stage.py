@@ -45,16 +45,13 @@ from src.services.render_speed_rules import (
     timeline_for_picture_brightness,
     timeline_for_render_speed,
 )
-from src.services.scene_hold import hold_seconds
+from src.services.scene_hold import lead_in_seconds
 from src.services.seo.seo_context_builder import SEOContextBuilder
 from src.services.subtitle_cue_resolution_service import (
     resolve_absolute_subtitle_cues,
 )
 from src.services.top10_countdown_service import Top10CountdownService
 from src.shared.logger import logger
-
-# The silence kept between two lines never asks for more than this.
-_MAXIMUM_VOICE_GAP_SECONDS = 0.5
 
 
 class RenderPipelineStage(BasePipelineStage):
@@ -102,7 +99,7 @@ class RenderPipelineStage(BasePipelineStage):
 
         self._transition_duration_seconds = transition_duration_seconds
         # Set from the job at the start of each production render.
-        self._voice_gap_seconds = 0.0
+        self._voice_lead_in_seconds = 0.0
 
         # REQ-3 (cinematic letterboxing), 2026-09-22: the caller's own
         # already-resolved choice (genre default + real per-project
@@ -353,10 +350,8 @@ class RenderPipelineStage(BasePipelineStage):
             raise RuntimeError("Production render service " "is not configured.")
 
         video_timeline = context.job.video_timeline
-        # Natural pauses between lines are short; a longer hold is for the picture, not for a gap.
-        self._voice_gap_seconds = min(
-            hold_seconds(context.job), _MAXIMUM_VOICE_GAP_SECONDS
-        )
+        # The beat each picture is on screen before its voice starts (never on the previous picture).
+        self._voice_lead_in_seconds = lead_in_seconds(context.job)
 
         if video_timeline is None:
             raise RuntimeError("Production render requires " "VideoJob.video_timeline.")
@@ -508,7 +503,7 @@ class RenderPipelineStage(BasePipelineStage):
                 video_timeline=video_timeline,
                 scene_timings=fallback_timings,
                 sound_design_plan=context.job.sound_design_plan,
-                minimum_voice_gap_seconds=self._voice_gap_seconds,
+                voice_lead_in_seconds=self._voice_lead_in_seconds,
             )
 
         return production_render_service.render(
@@ -689,7 +684,7 @@ class RenderPipelineStage(BasePipelineStage):
                 video_timeline=video_timeline,
                 scene_timings=planned_timings,
                 sound_design_plan=sound_design_plan,
-                minimum_voice_gap_seconds=self._voice_gap_seconds,
+                voice_lead_in_seconds=self._voice_lead_in_seconds,
             )
 
         stage1_output_file = self._stage_output_file(target_output_file, "stage1")
@@ -716,7 +711,7 @@ class RenderPipelineStage(BasePipelineStage):
                 video_timeline=video_timeline,
                 scene_timings=stage1_result.scene_timings,
                 sound_design_plan=sound_design_plan,
-                minimum_voice_gap_seconds=self._voice_gap_seconds,
+                voice_lead_in_seconds=self._voice_lead_in_seconds,
             )
 
         has_muxed_audio = bool(muxed_audio_timeline.tracks)

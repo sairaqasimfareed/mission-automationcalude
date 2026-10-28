@@ -87,15 +87,16 @@ class SettingsView(QWidget):
         self._theme_combo.currentIndexChanged.connect(self._handle_theme_selected)
 
         if self._save_style_line is not None:
-            layout.addWidget(subheading("Style line for every clip"))
+            layout.addWidget(subheading("Default style line"))
             layout.addWidget(
                 small_muted(
-                    "One line added as the very first words of every clip prompt, in every "
-                    "project - for example: Hand-drawn 2D animation, heavy black ink outlines, "
-                    "flat cel colour, never photorealistic or live action. Leave it empty for "
-                    "none. It applies to prompts built from now on; in a project that is already "
-                    "open, press Save project look (Content tab) to rebuild its prompts. Clips "
-                    "that were already generated do not change."
+                    "The style line used by a project that has none of its own. Each project can "
+                    "set its own in Content, Project settings (Style line). One line added as the "
+                    "very first words of every clip prompt - for example: Hand-drawn 2D animation, "
+                    "heavy black ink outlines, flat cel colour, never photorealistic or live action. "
+                    "Leave it empty for none. It applies to prompts built from now on; in a project "
+                    "that is already open, press Save project look (Content tab) to rebuild its "
+                    "prompts. Clips that were already generated do not change."
                 )
             )
             style_row = QHBoxLayout()
@@ -105,7 +106,7 @@ class SettingsView(QWidget):
             if self._get_style_line is not None:
                 self._style_line_edit.setText(self._get_style_line())
             style_row.addWidget(self._style_line_edit, stretch=1)
-            self._style_line_button = button("Save style line", variant="primary")
+            self._style_line_button = button("Save default", variant="primary")
             self._style_line_button.clicked.connect(self._handle_style_line_saved)
             style_row.addWidget(self._style_line_button)
             layout.addLayout(style_row)

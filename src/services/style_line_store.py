@@ -1,9 +1,10 @@
-"""The one style line added in front of every clip prompt, in every project.
+"""The style line added in front of every clip prompt.
 
 A video generator makes photorealistic footage unless it is told otherwise in words, and the
-project look only has boxes for lighting, colour and camera. One line, entered once in Settings
-("Hand-drawn 2D animation, heavy black ink outlines, flat cel colour, never photorealistic"),
-is added as the first words of every compiled prompt - no per-project work, no drafting.
+project look only has boxes for lighting, colour and camera. One line ("Hand-drawn 2D animation,
+heavy black ink outlines, flat cel colour, never photorealistic") is added as the first words of every
+compiled prompt. Each project has its own (Content -> Project settings); the one saved in Settings is the
+default for a project that has none.
 """
 
 from __future__ import annotations
@@ -76,11 +77,20 @@ def current_style_line() -> str:
         return ""
 
 
-def with_style_line(look: str) -> str:
-    """`look` with the style line in front of it. A look that already contains the line (typed
-    into a project's own boxes) is not given it twice."""
+def effective_style_line(project_line: str = "") -> str:
+    """The line a project's prompts start with: the project's own, else the default saved in Settings."""
 
-    line = current_style_line()
+    own = clean_style_line(project_line)
+
+    return own or current_style_line()
+
+
+def with_style_line(look: str, project_line: str = "") -> str:
+    """`look` with the style line in front of it - the project's own line, else the default one from
+    Settings. A look that already contains the line (typed into a project's own boxes) is not given
+    it twice."""
+
+    line = effective_style_line(project_line)
 
     if not line or line.lower().rstrip(".") in look.lower():
         return look

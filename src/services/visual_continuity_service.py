@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from src.models.continuity_bible import ContinuityBible
 from src.models.scene import Scene
 from src.models.visual_continuity import (
@@ -13,6 +15,27 @@ from src.services.llm.labeled_block_parser import extract_labeled_field, split_b
 from src.services.llm.llm_service import LLMService
 from src.shared.llm.models import LLMProvider
 from src.shared.llm.request import LLMRequest
+
+# A line that opens a scene's block ("SCENE: 4", "**SCENE:** 4", "### SCENE: 4").
+_SCENE_BLOCK_START = re.compile(
+    r"^(?=[ \t]*(?:[#>*_`\-][ \t]*)*SCENE[*_`]*[ \t]*:)", re.IGNORECASE | re.MULTILINE
+)
+
+
+def _scene_blocks(content: str) -> list[str]:
+    """One text block per scene. The blocks are asked to be separated by a line of dashes, but a model
+    that writes them back to back (a blank line, or nothing) left the whole answer as ONE block, and only
+    the first scene was read: the other sixteen scenes of a 17-scene project got placeholder entries and
+    no characters or places at all (live, 2026-10-28). Every "SCENE:" line starts a block.
+    """
+
+    return [
+        part
+        for block in split_blocks(content)
+        for part in _SCENE_BLOCK_START.split(block)
+        if part.strip()
+    ]
+
 
 _REQUIRED_LABELS = (
     "SCENE",
@@ -263,7 +286,7 @@ class VisualContinuityService:
     ) -> dict[int, tuple[VisualState, str, list[str], list[str]]]:
         outgoing_by_scene: dict[int, tuple[VisualState, str, list[str], list[str]]] = {}
 
-        for block in split_blocks(content):
+        for block in _scene_blocks(content):
             fields = {
                 label: extract_labeled_field(block, label) for label in _REQUIRED_LABELS
             }

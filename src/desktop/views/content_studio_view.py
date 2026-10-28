@@ -134,6 +134,7 @@ from src.services.scene_visual_writer_service import (
     VisualRange,
     default_range_for,
 )
+from src.services.style_line_store import MAX_STYLE_LINE_CHARACTERS, clean_style_line
 from src.services.topic_candidate_generation_service import (
     TopicCandidateGenerationService,
 )
@@ -1629,6 +1630,22 @@ class ContentStudioView(QWidget):
         )
         form.addRow("Scene length", scene_length_select)
 
+        # This project's own style line, added as the first words of every clip prompt. Empty = the
+        # default saved in Settings.
+        style_line_input = QLineEdit()
+        style_line_input.setMaxLength(MAX_STYLE_LINE_CHARACTERS)
+        style_line_input.setText(job.style_line)
+        style_line_input.setPlaceholderText(
+            "e.g. Hand-drawn 2D animation, heavy black ink outlines, never photorealistic"
+        )
+        style_line_input.setToolTip(
+            "One line added as the very first words of every clip prompt in THIS project. "
+            "Leave it empty to use the default style line from Settings. It applies to prompts "
+            "built from now on: press Save project look (below) to rebuild this project's prompts. "
+            "Clips already generated do not change."
+        )
+        form.addRow("Style line", style_line_input)
+
         # How much room the video gives the viewer: lengthens the genre's pause after each line and
         # slows the voice a little (Relaxed), or tightens both (Fast). Applied when "Save settings" is pressed.
         pace_select = QComboBox()
@@ -1707,6 +1724,7 @@ class ContentStudioView(QWidget):
                 target_country_input=target_country_input,
                 hold_select=hold_select,
                 scene_length_select=scene_length_select,
+                style_line_input=style_line_input,
                 music_mode_select=music_mode_select,
                 pace_select=pace_select,
                 video_shape_select=video_shape_select,
@@ -7756,6 +7774,7 @@ class ContentStudioView(QWidget):
         video_provider_select: QComboBox | None = None,
         hold_select: QComboBox | None = None,
         scene_length_select: QComboBox | None = None,
+        style_line_input: QLineEdit | None = None,
         music_mode_select: QComboBox | None = None,
         pace_select: QComboBox | None = None,
         video_shape_select: QComboBox | None = None,
@@ -7794,6 +7813,8 @@ class ContentStudioView(QWidget):
                 job.scene_hold_seconds = hold_select.currentData()
             if scene_length_select is not None:
                 job.short_scenes = bool(scene_length_select.currentData())
+            if style_line_input is not None:
+                job.style_line = clean_style_line(style_line_input.text())
             if music_mode_select is not None:
                 job.music_mode = MusicMode(music_mode_select.currentData())
             if pace_select is not None:
@@ -7823,6 +7844,7 @@ class ContentStudioView(QWidget):
                     target_country_input=target_country_input,
                     hold_select=hold_select,
                     scene_length_select=scene_length_select,
+                    style_line_input=style_line_input,
                     music_mode_select=music_mode_select,
                     pace_select=pace_select,
                     video_shape_select=video_shape_select,

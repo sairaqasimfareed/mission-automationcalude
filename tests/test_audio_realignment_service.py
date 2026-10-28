@@ -516,10 +516,10 @@ class TestEffectsFollowThePlan:
         assert sfx.start_time_seconds == pytest.approx(20.9 + 0.7)
 
 
-class TestMinimumGapBetweenLines:
-    """Live, 2026-10-25 (Radium): the silence between two lines was anything from 0.5 s to 4.5 s,
-    because every clip is rounded to 4/6/8/10 s and the next picture starts at the crossfade.
-    """
+class TestVoiceLeadIn:
+    """Live, 2026-10-28: the pause between two lines was held on the PREVIOUS picture after its voice
+    ended - a frozen picture. It now sits at the start of the NEW scene: the voice starts a beat after
+    its own picture appears, so every cut lands where the previous sentence ends."""
 
     def _voices(self) -> AudioTimeline:
         return AudioTimeline(
@@ -533,69 +533,53 @@ class TestMinimumGapBetweenLines:
     def _starts(self, timeline: AudioTimeline) -> list[float]:
         return [round(t.start_time_seconds, 2) for t in timeline.tracks]
 
-    def test_without_a_gap_every_voice_stays_on_its_scene_start(self) -> None:
-        timeline = self._voices()
-
-        realign_audio_to_scene_timings(
+    def _realign(self, timeline: AudioTimeline, lead_in: float) -> int:
+        return realign_audio_to_scene_timings(
             timeline,
             video_timeline=_video((1, 0, 8), (2, 8, 18), (3, 18, 24)),
-            scene_timings=_timings((1, 0.0, 8.0), (2, 6.3, 16.3), (3, 15.6, 22.6)),
+            scene_timings=_timings((1, 0.0, 6.7), (2, 6.0, 14.7), (3, 14.0, 17.7)),
+            voice_lead_in_seconds=lead_in,
         )
 
-        assert self._starts(timeline) == [0.0, 6.3, 15.6]
+    def test_without_a_lead_in_every_voice_stays_on_its_scene_start(self) -> None:
+        timeline = self._voices()
 
-    def test_a_voice_that_would_start_too_soon_after_the_last_line_is_started_a_little_later(
+        self._realign(timeline, 0.0)
+
+        assert self._starts(timeline) == [0.0, 6.0, 14.0]
+
+    def test_each_voice_starts_a_beat_after_its_own_picture_except_the_first(
         self,
     ) -> None:
         timeline = self._voices()
 
-        realign_audio_to_scene_timings(
-            timeline,
-            video_timeline=_video((1, 0, 8), (2, 8, 18), (3, 18, 24)),
-            scene_timings=_timings((1, 0.0, 8.0), (2, 6.3, 16.3), (3, 15.6, 22.6)),
-            minimum_voice_gap_seconds=1.0,
-        )
+        self._realign(timeline, 0.4)
 
-        # line 1 ends at 6.0, line 2 would start at 6.3 -> 7.0 would be needed, but a voice is
-        # never delayed by more than half a second
-        assert self._starts(timeline)[:2] == [0.0, 6.8]
-        # line 2 ends at 14.8; line 3 starts at 15.6, which is already 0.8 later -> 15.8 (a 1.0 gap)
-        assert self._starts(timeline)[2] == 15.8
+        assert self._starts(timeline) == [0.0, 6.4, 14.4]
 
     def test_a_voice_is_never_pushed_past_the_end_of_its_own_scene(self) -> None:
         timeline = AudioTimeline(
             tracks=[
                 _track(AudioTrackType.VOICEOVER, 0.0, 6.0, scene_number=1),
-                _track(AudioTrackType.VOICEOVER, 0.0, 9.8, scene_number=2),
+                _track(AudioTrackType.VOICEOVER, 0.0, 8.5, scene_number=2),
             ]
         )
 
         realign_audio_to_scene_timings(
             timeline,
             video_timeline=_video((1, 0, 8), (2, 8, 18)),
-            scene_timings=_timings((1, 0.0, 8.0), (2, 6.3, 16.3)),
-            minimum_voice_gap_seconds=1.0,
+            scene_timings=_timings((1, 0.0, 6.7), (2, 6.0, 14.7)),
+            voice_lead_in_seconds=0.5,
         )
 
-        # the scene has only 10 s and the line is 9.8 s: at most 0.2 s of delay fits
-        assert self._starts(timeline)[1] == 6.5
+        # the scene spans 8.7 s and the line is 8.5 s: only 0.2 s of lead-in fits
+        assert self._starts(timeline)[1] == 6.2
 
     def test_running_it_twice_changes_nothing(self) -> None:
         timeline = self._voices()
-        kwargs = {
-            "video_timeline": _video((1, 0, 8), (2, 8, 18), (3, 18, 24)),
-            "scene_timings": _timings((1, 0.0, 8.0), (2, 6.3, 16.3), (3, 15.6, 22.6)),
-            "minimum_voice_gap_seconds": 1.0,
-        }
 
-        realign_audio_to_scene_timings(timeline, **kwargs)
+        self._realign(timeline, 0.4)
         first = self._starts(timeline)
 
-        assert realign_audio_to_scene_timings(timeline, **kwargs) == 0
+        assert self._realign(timeline, 0.4) == 0
         assert self._starts(timeline) == first
-
-
-def test_the_render_never_asks_for_more_than_half_a_second_between_lines() -> None:
-    from src.pipeline.render_stage import _MAXIMUM_VOICE_GAP_SECONDS
-
-    assert _MAXIMUM_VOICE_GAP_SECONDS == 0.5

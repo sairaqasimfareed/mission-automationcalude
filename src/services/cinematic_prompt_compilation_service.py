@@ -349,6 +349,7 @@ class CinematicPromptCompilationService:
         project_look: ProjectLook | None = None,
         scene_detail_plan: SceneDetailPlan | None = None,
         scene_visuals: dict[int, str] | None = None,
+        style_line: str = "",
     ) -> CinematicPromptPackage:
         """
         duration_seconds_resolver, when given, overrides the shot
@@ -380,6 +381,7 @@ class CinematicPromptCompilationService:
                 project_look=project_look,
                 scene_detail_plan=scene_detail_plan,
                 scene_visuals=scene_visuals,
+                style_line=style_line,
                 earlier_speakers=speakers_before(scenes, scene.scene_number),
             )
             for scene in sorted(scenes, key=lambda s: s.scene_number)
@@ -400,6 +402,7 @@ class CinematicPromptCompilationService:
         scene_detail_plan: SceneDetailPlan | None = None,
         scene_visuals: dict[int, str] | None = None,
         earlier_speakers: set[str] | None = None,
+        style_line: str = "",
     ) -> _ResolvedSceneFields:
         shot = shot_plan.shot_for_scene(scene.scene_number)
         continuity = visual_continuity_bible.entry_for_scene(scene.scene_number)
@@ -542,7 +545,8 @@ class CinematicPromptCompilationService:
             reveal_note=reveal_note,
             action=action,
             look=with_style_line(
-                look_with_fixed_camera(
+                project_line=style_line,
+                look=look_with_fixed_camera(
                     look_without_face_rules(
                         (
                             project_look.as_prompt_sentence(universal_only=bool(detail))
@@ -557,7 +561,7 @@ class CinematicPromptCompilationService:
                     ),
                     camera_is_static=shot is not None
                     and shot.movement == ShotMovement.STATIC,
-                )
+                ),
             ),
             use_beats=use_beats,
             visual=wanted,
@@ -585,6 +589,7 @@ class CinematicPromptCompilationService:
         scene_detail_plan: SceneDetailPlan | None = None,
         scene_visuals: dict[int, str] | None = None,
         earlier_speakers: set[str] | None = None,
+        style_line: str = "",
     ) -> ResolvedCinematicPrompt:
         common = CinematicPromptCompilationService._resolve_common_fields(
             scene=scene,
@@ -595,6 +600,7 @@ class CinematicPromptCompilationService:
             scene_detail_plan=scene_detail_plan,
             scene_visuals=scene_visuals,
             earlier_speakers=earlier_speakers,
+            style_line=style_line,
         )
 
         raw_duration = (
@@ -653,6 +659,7 @@ class CinematicPromptCompilationService:
         scene_detail_plan: SceneDetailPlan | None = None,
         scene_visuals: dict[int, str] | None = None,
         earlier_speakers: set[str] | None = None,
+        style_line: str = "",
     ) -> list[ResolvedCinematicPrompt]:
         """
         Phase 5 (multi-clip scene splitting): one ResolvedCinematicPrompt
@@ -692,6 +699,7 @@ class CinematicPromptCompilationService:
             scene_detail_plan=scene_detail_plan,
             scene_visuals=scene_visuals,
             earlier_speakers=earlier_speakers,
+            style_line=style_line,
         )
 
         prompts: list[ResolvedCinematicPrompt] = []

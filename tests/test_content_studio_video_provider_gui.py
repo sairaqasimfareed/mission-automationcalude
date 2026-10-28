@@ -543,3 +543,28 @@ def test_the_video_shape_is_changed_in_project_settings_on_save(
     assert saved.aspect_ratio == AspectRatio.PORTRAIT
     assert type(saved.aspect_ratio) is AspectRatio
     assert saved.output_resolution == "1080x1920"
+
+
+def test_a_project_saves_its_own_style_line_from_project_settings(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtWidgets import QLineEdit
+
+    store = InMemoryJobStore()
+    job = _job()
+    store.add(job)
+    view = _view(store)
+    view.set_job(job.id)
+    view.refresh(job)
+
+    box = next(
+        edit
+        for edit in view.findChildren(QLineEdit)
+        if "Hand-drawn 2D animation" in edit.placeholderText()
+    )
+    assert box.text() == ""
+
+    box.setText("  Engraved antique map,   sepia ink  ")
+    _button(view, "Save settings").click()
+
+    assert job.style_line == "Engraved antique map, sepia ink"

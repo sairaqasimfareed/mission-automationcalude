@@ -67,7 +67,8 @@ def test_a_muse_scene_shows_its_planned_length_rounded_up(
 ) -> None:
     view, _ = _view(VideoProvider.MUSE, narration=6.4)
 
-    assert "planned 7s" in _row(view, 1)
+    # 6.4 s of voice + the 0.7 s crossfade into the next scene = 7.1 s -> an 8 s clip
+    assert "planned 8s" in _row(view, 1)
     assert "narration 6.4s" in _row(view, 1)
 
 
@@ -172,16 +173,16 @@ def test_a_scene_that_already_has_clips_does_not_repeat_the_split_plan(
 def test_the_planned_length_includes_the_projects_hold(
     qapp: QApplication,  # noqa: F811
 ) -> None:
-    """6.7 s of narration is a 7 s Muse clip; with a 0.4 s hold after the line it is 8 s."""
+    """6.0 s of narration + the 0.7 s crossfade is a 7 s Muse clip; with a 0.4 s hold it is 8 s."""
 
-    view, job = _view(VideoProvider.MUSE, narration=6.7)
+    view, job = _view(VideoProvider.MUSE, narration=6.0)
     assert "planned 7s" in _row(view, 1)
 
     job.scene_hold_seconds = 0.4
     view.refresh(job)
 
     assert "planned 8s" in _row(view, 1)
-    assert "narration 6.7s" in _row(view, 1)
+    assert "narration 6.0s" in _row(view, 1)
 
 
 def test_refresh_only_marks_short_clips_and_never_generates(

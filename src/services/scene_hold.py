@@ -18,7 +18,15 @@ from collections.abc import Callable
 from src.models.scene import Scene
 from src.models.video_job import VideoJob
 
-# Seconds the picture stays after the end of a line, by genre.
+# The next scene's picture - and its voice - starts this long BEFORE this clip ends (the crossfade between
+# two scenes overlaps them). A clip therefore has to run this much past its voice, or its last picture is
+# frozen for the missing time. It is part of the length every clip is made to, whatever the hold.
+CROSSFADE_ALLOWANCE_SECONDS = 0.7
+
+# The longest the voice is ever started after its picture appears.
+MAXIMUM_LEAD_IN_SECONDS = 0.5
+
+# Seconds of pause around each line, by genre (the picture's lead-in before the voice; see lead_in_seconds).
 GENRE_HOLD_SECONDS: dict[str, float] = {
     "genre.default": 0.0,
     "genre.medical": 0.4,
@@ -56,14 +64,23 @@ def hold_seconds(job: VideoJob) -> float:
     )
 
 
+def lead_in_seconds(job: VideoJob) -> float:
+    """How long each scene's picture runs BEFORE its voice starts: the project's pause, at most half a
+    second. The pause used to be held on the previous picture after its voice ended (a frozen picture,
+    live 2026-10-28); it is now the beat the new picture is on screen before its line begins, so every
+    cut lands exactly where the previous sentence ends."""
+
+    return min(hold_seconds(job), MAXIMUM_LEAD_IN_SECONDS)
+
+
 def clip_sizing_seconds(
     job: VideoJob,
     scene: Scene,
     plan_clips: Callable[[float], list[float]],
 ) -> float | None:
-    """The length a scene's clip(s) are sized to: its real narration plus the hold, or
-    just the narration when the hold would change how many clips the scene needs (the
-    line already fills a clip). None until the narration has been measured.
+    """The length a scene's clip(s) are sized to: its real narration plus the crossfade into the next
+    scene plus the hold, or just the narration when that would change how many clips the scene needs
+    (the line already fills a clip). None until the narration has been measured.
 
     `plan_clips` is the provider's own split planning (Flow's or Muse's), so the check
     uses the provider's real limits."""
@@ -73,12 +90,7 @@ def clip_sizing_seconds(
     if narration is None:
         return None
 
-    hold = hold_seconds(job)
-
-    if hold <= 0:
-        return narration
-
-    padded = narration + hold
+    padded = narration + CROSSFADE_ALLOWANCE_SECONDS + lead_in_seconds(job)
 
     if len(plan_clips(padded)) != len(plan_clips(narration)):
         return narration
