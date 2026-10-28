@@ -378,3 +378,24 @@ def test_a_too_long_field_is_reported_and_nothing_is_saved(
 
     assert shown.called
     assert job.project_look is None
+
+
+def test_hex_colour_codes_are_removed_from_the_palette() -> None:
+    look = ProjectLook(
+        color_palette=(
+            "Navy #0E1A2B table, lamp amber #E0A458, white #F4F1EA for the "
+            "outline, orange #E45 accent"
+        )
+    )
+
+    assert look.color_palette == (
+        "Navy table, lamp amber, white for the outline, orange accent"
+    )
+    assert "#" not in look.as_prompt_sentence()
+
+
+def test_a_palette_without_hex_codes_is_unchanged() -> None:
+    assert (
+        ProjectLook(color_palette="muted greens and warm amber").color_palette
+        == "muted greens and warm amber"
+    )

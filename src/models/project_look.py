@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from pydantic import ValidationInfo, field_validator
 
 from src.models.base import MissionBaseModel
@@ -7,6 +9,17 @@ from src.models.base import MissionBaseModel
 _MAX_FIELD_LENGTH = 200
 # The descriptive fields hold a sentence or two of concrete detail.
 _MAX_SETTING_FIELD_LENGTH = 300
+
+_HEX_CODE = re.compile(r"\s*#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
+
+
+def _without_hex_codes(text: str) -> str:
+    """`text` with colour codes like #0E1A2B removed. A video model cannot read a hex code
+    as a colour - it is noise at best and drawn as text at worst - so only the colour
+    name beside it is kept ("Navy #0E1A2B table" -> "Navy table")."""
+
+    return " ".join(_HEX_CODE.sub("", text).split()).replace(" ,", ",")
+
 
 _STYLE_FIELDS = ("lighting", "color_palette", "camera_feel")
 _SETTING_FIELDS = ("setting", "architecture", "climate", "sound")
@@ -46,6 +59,10 @@ class ProjectLook(MissionBaseModel):
     @classmethod
     def clean_field(cls, value: str, info: ValidationInfo) -> str:
         cleaned = " ".join(value.split())
+
+        if info.field_name == "color_palette":
+            cleaned = _without_hex_codes(cleaned)
+
         limit = (
             _MAX_SETTING_FIELD_LENGTH
             if info.field_name in _SETTING_FIELDS

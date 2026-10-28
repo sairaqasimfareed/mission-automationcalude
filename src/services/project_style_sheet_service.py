@@ -201,7 +201,12 @@ class ProjectStyleSheetService:
                 ),
                 ("CLIMATE", "weather, season and the plants or land"),
                 ("LIGHTING", "the light the whole video is graded in"),
-                ("PALETTE", "the colour palette and grade"),
+                (
+                    "PALETTE",
+                    "the colours and grade of the footage itself, as plain colour "
+                    "names; no hex codes, and no on-screen graphics, labels, frames, "
+                    "captions or circles",
+                ),
                 ("CAMERA", "lens and camera language that serves the genre treatment"),
                 ("SOUND", "the ambient sound under the scenes, no music"),
             )
