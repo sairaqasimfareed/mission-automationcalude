@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from src.models.project_look import ProjectLook
+from src.models.video_job import VideoJob
 from src.models.visual_continuity import VisualState
 from src.services.project_style_sheet_service import ProjectStyleSheetService
 from tests.test_suggestions import (
@@ -31,6 +32,17 @@ PALETTE: Muted earth tones with a cool grey-green grade
 CAMERA: Documentary realism, 35mm, slow push-ins
 SOUND: Wind, distant birdsong and a faint stream, no music
 """
+
+
+def _cameroon_job() -> VideoJob:
+    """A job whose brief names the place and year the canned full reply uses (a place the script
+    never names is dropped, see test_a_place_or_year_the_script_and_brief_never_name_is_dropped).
+    """
+
+    job = _job()
+    job.style_brief = "A highland village in Cameroon, August 1986."
+
+    return job
 
 
 def _service(answer: str) -> tuple[ProjectStyleSheetService, _StubLLM]:
@@ -99,7 +111,7 @@ def test_a_look_saved_before_these_fields_existed_loads() -> None:
 def test_a_full_reply_fills_every_field() -> None:
     service, _llm = _service(_FULL)
 
-    look = service.draft(_job())
+    look = service.draft(_cameroon_job())
 
     assert look.setting.startswith("A small farming village in the highlands")
     assert look.architecture.startswith("Thatched mud-brick huts")
@@ -232,7 +244,7 @@ def _pipeline(answer: str):  # type: ignore[no-untyped-def]
 
 
 def test_the_stage_saves_the_drafted_look_on_the_project() -> None:
-    job = _job()
+    job = _cameroon_job()
 
     _pipeline(_FULL).run_style_sheet(job)
 
@@ -326,3 +338,33 @@ def test_the_draft_button_fills_the_look_and_the_prompts_pick_it_up(qapp) -> Non
     assert errors == []
     assert job.project_look is not None
     assert job.project_look.climate.startswith("Humid highland")
+
+
+def test_a_place_or_year_the_script_and_brief_never_name_is_dropped() -> None:
+    """Live, 2026-10-29: "a chart room in London ... maps from 1625 to the 1740s" for a brief that
+    names no city and maps from 1822 to 1852."""
+
+    answer = (
+        "SETTING: A dim chart room in London, with maps dated from 1625 to the 1740s\n"
+        "BUILDINGS: A plain chart room with a navy table\n"
+        "LIGHTING: One amber lamp\n"
+    )
+    job = _job()
+    job.style_brief = (
+        "SETS: Chart room, navy table, amber lamp. Maps from 1822 to 1852."
+    )
+    service, _llm = _service(answer)
+
+    look = service.draft(job)
+
+    assert look.setting == ""
+    assert look.architecture == "A plain chart room with a navy table"
+    assert look.lighting == "One amber lamp"
+
+
+def test_a_place_the_brief_names_is_kept() -> None:
+    job = _job()
+    job.style_brief = "SETS: A chart room in Philadelphia, 1822."
+    service, _llm = _service("SETTING: A chart room in Philadelphia, 1822\n")
+
+    assert service.draft(job).setting == "A chart room in Philadelphia, 1822"

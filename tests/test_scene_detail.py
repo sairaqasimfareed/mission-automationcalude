@@ -312,7 +312,9 @@ def test_the_prompt_carries_the_scene_the_shot_the_identity_and_the_rules() -> N
 
     prompt = llm.requests[0].prompt
     assert "Narration: Narration 1." in prompt
-    assert "Action: The captain surveys the horizon" in prompt
+    assert "Camera: " in prompt
+    # the shot plan's own action was invented upstream, so it is not sent (2026-10-29)
+    assert "The captain surveys the horizon" not in prompt
     assert "On screen - The village: A hillside village of thatched huts." in prompt
     assert "setting: Highland village" in prompt
     assert "ONE line" in prompt and "never the words 'same'" in prompt
@@ -763,3 +765,18 @@ def test_text_written_with_the_old_atmosphere_first_instruction_is_rewritten() -
     from src.services import scene_detail_source as source
 
     assert source.DETAIL_WRITING_REVISION >= 3
+
+
+def test_the_prompt_carries_the_neighbouring_beats_and_the_name_only_rule() -> None:
+    llm = _ScriptedLLM([_block(2)])
+    job = _job(3)
+
+    _service(llm).draft(job)
+
+    prompt = llm.requests[0].prompt
+    assert "Beat before: Narration 1." in prompt
+    assert "Beat after: Narration 3." in prompt
+    assert (
+        "Never name a city, country or year the narration and style brief do not"
+        in prompt
+    )

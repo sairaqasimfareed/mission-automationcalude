@@ -129,7 +129,7 @@ def test_identities_are_built_from_continuity_bible() -> None:
     service = VisualContinuityService(llm_service=stub)  # type: ignore[arg-type]
 
     bible = service.build(
-        scenes=[_scene(1, "The captain surveys.")],
+        scenes=[_scene(1, "The captain surveys the Mary Celeste.")],
         continuity_bible=_continuity_bible(),
         script_lock_hash="hash123",
     )
@@ -143,7 +143,7 @@ def test_first_scene_incoming_state_is_a_fresh_default() -> None:
     service = VisualContinuityService(llm_service=stub)  # type: ignore[arg-type]
 
     bible = service.build(
-        scenes=[_scene(1, "The captain surveys.")],
+        scenes=[_scene(1, "The captain surveys the Mary Celeste.")],
         continuity_bible=_continuity_bible(),
         script_lock_hash="hash123",
     )
@@ -185,7 +185,7 @@ def test_build_raises_on_provider_failure() -> None:
 
     with pytest.raises(RuntimeError, match="Visual continuity build failed"):
         service.build(
-            scenes=[_scene(1, "The captain surveys.")],
+            scenes=[_scene(1, "The captain surveys the Mary Celeste.")],
             continuity_bible=_continuity_bible(),
             script_lock_hash="hash123",
         )
@@ -211,7 +211,7 @@ def test_on_screen_entity_names_is_parsed_from_its_own_label() -> None:
     service = VisualContinuityService(llm_service=stub)  # type: ignore[arg-type]
 
     bible = service.build(
-        scenes=[_scene(1, "The captain surveys.")],
+        scenes=[_scene(1, "The captain surveys the Mary Celeste.")],
         continuity_bible=_continuity_bible(),
         script_lock_hash="hash123",
     )
@@ -251,7 +251,7 @@ def test_on_screen_entity_names_is_forced_to_a_subset_of_entities_present() -> N
     service = VisualContinuityService(llm_service=stub)  # type: ignore[arg-type]
 
     bible = service.build(
-        scenes=[_scene(1, "The captain surveys.")],
+        scenes=[_scene(1, "The captain surveys the Mary Celeste.")],
         continuity_bible=_continuity_bible(),
         script_lock_hash="hash123",
     )
@@ -270,7 +270,7 @@ def test_on_screen_entity_names_defaults_empty_without_its_own_label() -> None:
     service = VisualContinuityService(llm_service=stub)  # type: ignore[arg-type]
 
     bible = service.build(
-        scenes=[_scene(1, "The captain surveys.")],
+        scenes=[_scene(1, "The captain surveys the Mary Celeste.")],
         continuity_bible=_continuity_bible(),
         script_lock_hash="hash123",
     )
@@ -324,3 +324,46 @@ def test_blocks_that_are_not_separated_by_dashes_are_each_read_as_a_scene() -> N
             "shot 2",
             "shot 3",
         ]
+
+
+def test_an_entity_the_scene_never_mentions_is_not_on_screen_in_it() -> None:
+    """Live, 2026-10-29: "James" was put on screen in a scene about a desert label, one scene off."""
+
+    scenes = [
+        _scene(1, "Captain Briggs looked at the sea."),
+        _scene(2, "The sky darkened."),
+        _scene(3, "A long silence followed."),
+        _scene(4, "Nobody spoke."),
+        _scene(5, "Then the Mary Celeste drifted on."),
+    ]
+    content = "\n\n".join(
+        _scene_block(n, "Captain Briggs, The Mary Celeste") for n in (1, 2, 3, 4, 5)
+    )
+    bible = VisualContinuityService(llm_service=_StubLLMService(content=content)).build(  # type: ignore[arg-type]
+        scenes=scenes,
+        continuity_bible=_continuity_bible(),
+        script_lock_hash="a" * 64,
+    )
+    on_screen = {e.scene_number: e.on_screen_entity_names for e in bible.clip_entries}
+
+    assert on_screen[1] == ["Captain Briggs"]
+    # scene 2 is next to scene 1, which names Briggs: an off-by-one answer is kept
+    assert on_screen[2] == ["Captain Briggs"]
+    assert on_screen[3] == []
+    assert on_screen[4] == ["The Mary Celeste"]
+    assert on_screen[5] == ["The Mary Celeste"]
+
+
+def test_a_person_named_by_a_pronoun_stays_on_screen() -> None:
+    scenes = [
+        _scene(n, text)
+        for n, text in enumerate(("Silence.", "Nothing.", "He turned away."), 1)
+    ]
+    content = "\n\n".join(_scene_block(n, "Captain Briggs") for n in (1, 2, 3))
+    bible = VisualContinuityService(llm_service=_StubLLMService(content=content)).build(  # type: ignore[arg-type]
+        scenes=scenes,
+        continuity_bible=_continuity_bible(),
+        script_lock_hash="a" * 64,
+    )
+
+    assert bible.clip_entries[2].on_screen_entity_names == ["Captain Briggs"]

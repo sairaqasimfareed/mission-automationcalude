@@ -185,7 +185,7 @@ class SceneDetailService:
                 "front of the camera in concrete detail. You never add events the "
                 "script and the shot do not contain."
             ),
-            prompt_version="scene_detail_prompt_v1.4.0",
+            prompt_version="scene_detail_prompt_v1.5.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "SceneDetailService",
@@ -276,6 +276,7 @@ class SceneDetailService:
             if bible is not None
             else {}
         )
+        by_number = {scene.scene_number: scene for scene in job.scenes}
         blocks: list[str] = []
 
         for scene in scenes:
@@ -301,19 +302,32 @@ class SceneDetailService:
                     f"around it, keeping the narration's own subject: {hook}"
                 )
 
+            before = by_number.get(scene.scene_number - 1)
+            after = by_number.get(scene.scene_number + 1)
+
+            if before is not None:
+                lines.append(
+                    f"Beat before: {_shorten(before.narration_for_prompt, 160)}"
+                )
+
+            if after is not None:
+                lines.append(f"Beat after: {_shorten(after.narration_for_prompt, 160)}")
+
+            # The shot plan's own "action" and the continuity bible's location were invented by an
+            # earlier model from the same narration (live, 2026-10-29: a printing press and a Pacific
+            # chart in a script about a desert label), so only the camera is passed on.
             if shot is not None:
                 lines.append(
-                    f"Shot: {shot.shot_size.value.replace('_', ' ')}, "
+                    f"Camera: {shot.shot_size.value.replace('_', ' ')}, "
                     f"{shot.shot_angle.value.replace('_', ' ')}, "
-                    f"{shot.movement.value} movement, {shot.lens}. "
-                    f"Action: {shot.action}. Composition: {shot.composition}."
+                    f"{shot.movement.value} movement, {shot.lens}."
                 )
 
             if entry is not None:
                 state = entry.outgoing_state
                 lines.append(
-                    f"Setting: {state.location}; light: {state.lighting}; "
-                    f"time: {state.time_of_day}; weather: {state.weather}."
+                    f"Light: {state.lighting}; time: {state.time_of_day}; "
+                    f"weather: {state.weather}."
                 )
 
                 for name in entry.on_screen_entity_names:
@@ -366,7 +380,15 @@ class SceneDetailService:
             "paragraph by stating it concretely - the place and the era, e.g. 'In a "
             "mudbrick house in ancient Egypt, about 1000 BCE, ...'. Never mix in "
             "light, rooms, objects or sounds that belong to the other one.\n\n"
-            "Rules: describe only what the narration, the shot and the setting "
+            "The picture must carry THIS beat's meaning (the 'Beat before' and "
+            "'Beat after' lines are only context, never what to show). A beat that "
+            "asks a question or only links two ideas gets one plain, quiet shot of the "
+            "video's own subject, not a new object or event. Use only the objects, "
+            "places and people the narration or the style brief names; anything else "
+            "is the plain room, table, lamp and light the style brief describes. "
+            "Never name a city, country or year the narration and style brief do not "
+            "name.\n\n"
+            "Rules: describe only what the narration and the style brief "
             "contain; add no event, person or object they do not imply; no on-screen "
             "text; never the words 'same', 'as before' or 'similar'; do not repeat "
             "the on-screen descriptions above, build on them."

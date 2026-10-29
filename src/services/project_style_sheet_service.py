@@ -14,6 +14,7 @@ one would be worse than none. Fields the operator already wrote are never overwr
 from __future__ import annotations
 
 import logging
+import re
 
 from src.models.project_look import ProjectLook
 from src.models.video_job import VideoJob
@@ -53,6 +54,23 @@ _NOTHING = frozenset({"", "none", "n/a", "na", "unspecified", "unknown", "not st
 
 # At most this many characters of narration go into the prompt.
 _MAX_NARRATION_CHARACTERS = 24_000
+
+
+def _names_something_unsupported(text: str, source: str) -> bool:
+    """True when `text` holds a year, or a capitalised word after its first, that `source` (lower
+    case) does not contain."""
+
+    for year in re.findall(r"\b\d{4}s?\b", text):
+        if year.rstrip("s") not in source:
+            return True
+
+    words = text.split()[1:]
+
+    return any(
+        re.fullmatch(r"[A-Z][a-z]{2,}", word.strip(",.;:()")) is not None
+        and word.strip(",.;:()").lower() not in source
+        for word in words
+    )
 
 
 def _within(text: str, limit: int) -> str:
@@ -129,7 +147,38 @@ class ProjectStyleSheetService:
                 " ".join(content.split())[:300],
             )
 
-        return self._with_genre_style(look, job.genre_id)
+        return self._with_genre_style(
+            self._without_invented_specifics(look, self._source_text(job)), job.genre_id
+        )
+
+    @staticmethod
+    def _source_text(job: VideoJob) -> str:
+        """Everything the operator wrote that may name a place or a year."""
+
+        return " ".join(
+            [job.topic, job.style_brief, *(scene.narration for scene in job.scenes)]
+        ).lower()
+
+    @staticmethod
+    def _without_invented_specifics(look: ProjectLook, source: str) -> ProjectLook:
+        """`look` with every place field that names a year or a proper noun the script and style
+        brief never mention left empty.
+
+        Live, 2026-10-29 (Moving Desert): the model wrote "A dim chart room in London ... maps dated
+        from 1625 to the 1740s" for a brief that names no city and maps from 1822 to 1852, and every
+        prompt then repeated it. A dropped field costs nothing (the style brief still reaches every
+        writer); an invented one is repeated in every clip."""
+
+        cleared: dict[str, str] = {}
+
+        for field in ("setting", "architecture", "climate"):
+            value = getattr(look, field)
+
+            if value and _names_something_unsupported(value, source):
+                logger.info("The style sheet's %s was dropped: %s", field, value)
+                cleared[field] = ""
+
+        return look.model_copy(update=cleared) if cleared else look
 
     @staticmethod
     def _with_genre_style(look: ProjectLook, genre_id: str) -> ProjectLook:

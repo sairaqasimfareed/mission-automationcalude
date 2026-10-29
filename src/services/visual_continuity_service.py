@@ -16,6 +16,26 @@ from src.services.llm.llm_service import LLMService
 from src.shared.llm.models import LLMProvider
 from src.shared.llm.request import LLMRequest
 
+_PRONOUN = re.compile(r"\b(?:he|she|they|him|her|his|hers|them|their)\b")
+
+# Words in an entity's name that say nothing about which one it is.
+_GENERIC_NAME_WORDS = frozenset({"unnamed", "the", "and", "with", "from"})
+
+
+def _name_words(name: str) -> list[str]:
+    """The words of an entity's name that identify it: lower case, 4+ letters, a bracketed note
+    ("Unnamed scholar (atlas drift)") left out. A plural also matches its singular."""
+
+    plain = re.sub(r"\([^()]*\)", " ", name).lower()
+    words = [
+        word
+        for word in re.findall(r"[a-z]+", plain)
+        if len(word) >= 4 and word not in _GENERIC_NAME_WORDS
+    ]
+
+    return [word[:-1] if word.endswith("s") else word for word in words]
+
+
 # A line that opens a scene's block ("SCENE: 4", "**SCENE:** 4", "### SCENE: 4").
 _SCENE_BLOCK_START = re.compile(
     r"^(?=[ \t]*(?:[#>*_`\-][ \t]*)*SCENE[*_`]*[ \t]*:)", re.IGNORECASE | re.MULTILINE
@@ -168,7 +188,12 @@ class VisualContinuityService:
 
         outgoing_by_scene = self._parse_outgoing_states(content)
 
-        clip_entries = self._build_clip_entries(scenes, outgoing_by_scene)
+        clip_entries = self._without_unmentioned_entities(
+            self._build_clip_entries(scenes, outgoing_by_scene),
+            scenes,
+            identities,
+            scene_visuals or {},
+        )
 
         return VisualContinuityBible(
             script_lock_hash=script_lock_hash,
@@ -342,6 +367,63 @@ class VisualContinuityService:
             )
 
         return outgoing_by_scene
+
+    @staticmethod
+    def _without_unmentioned_entities(
+        entries: list[ClipContinuityEntry],
+        scenes: list[Scene],
+        identities: list[CanonicalEntityIdentity],
+        scene_visuals: dict[int, str],
+    ) -> list[ClipContinuityEntry]:
+        """`entries` with every entity removed from a scene whose own narration (or the one just
+        before or after it) never mentions it.
+
+        Live, 2026-10-29 (Moving Desert): the model put "James" on screen in a scene about a
+        desert label, "Mitchell" in a scene about Indigenous nations and "Rocky Mountains" in a
+        question - each one-scene-early or late, so every prompt described the wrong subject. An
+        entity is kept when a significant word of its name is in the scene's text or a neighbour's
+        (the model is often one scene off), or, for a person, when the scene says he/she/they.
+        """
+
+        types = {identity.name: identity.entity_type for identity in identities}
+        text = {
+            scene.scene_number: (
+                scene.narration + " " + scene_visuals.get(scene.scene_number, "")
+            ).lower()
+            for scene in scenes
+        }
+
+        def mentioned(name: str, number: int) -> bool:
+            words = _name_words(name)
+            nearby = " ".join(
+                text.get(near, "") for near in (number - 1, number, number + 1)
+            )
+
+            if any(re.search(rf"\b{re.escape(word)}", nearby) for word in words):
+                return True
+
+            return (
+                types.get(name) == CanonicalEntityType.PERSON
+                and _PRONOUN.search(text.get(number, "")) is not None
+            )
+
+        return [
+            entry.model_copy(
+                update={
+                    "entity_names": [
+                        name
+                        for name in entry.entity_names
+                        if mentioned(name, entry.scene_number)
+                    ],
+                    "on_screen_entity_names": [
+                        name
+                        for name in entry.on_screen_entity_names
+                        if mentioned(name, entry.scene_number)
+                    ],
+                }
+            )
+            for entry in entries
+        ]
 
     @staticmethod
     def _build_clip_entries(

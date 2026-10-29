@@ -20,7 +20,9 @@ from src.models.visual_continuity import ClipContinuityEntry
 # frame had a museum cue in an Egyptian scene).
 # 3: action first - who or what is in the shot and what they do, beat by beat; light, camera and
 # sound only as a short closing (the clips showed props and atmosphere, not the narration's action).
-DETAIL_WRITING_REVISION = 3
+# 4: the shot plan's action and the bible's location are no longer sent (they were invented
+# upstream); the neighbouring beats are, and the writer may name only what the script or brief names.
+DETAIL_WRITING_REVISION = 4
 
 
 def scene_detail_source_hash(
