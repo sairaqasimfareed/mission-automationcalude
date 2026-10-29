@@ -207,6 +207,29 @@ class VoiceTimelineService:
 
         return removed_track
 
+    def remove_voices_except(
+        self,
+        timeline: AudioTimeline,
+        *,
+        scene_numbers: set[int],
+    ) -> None:
+        """Remove every voice track whose scene is not in `scene_numbers` (a scene with several
+        voice lines loses them all)."""
+
+        stale_ids = {
+            track.id
+            for track in self.voice_tracks(timeline)
+            if self._read_scene_number(track) not in scene_numbers
+        }
+
+        if not stale_ids:
+            return
+
+        timeline.tracks = [
+            track for track in timeline.tracks if track.id not in stale_ids
+        ]
+        timeline.calculate_duration()
+
     def get_scene_voice(
         self,
         timeline: AudioTimeline,

@@ -425,3 +425,24 @@ assert any(
 
 
 print("Voice Timeline Service tests " "completed successfully.")
+
+
+def test_remove_voices_except_drops_voices_of_scenes_that_have_none_now() -> None:
+    local_timeline = AudioTimeline()
+
+    service.attach_many(
+        local_timeline,
+        results=[
+            build_success_result(
+                scene_number=number,
+                start_time_seconds=float(number),
+                duration_seconds=1.0,
+                file_name=f"s{number}.mp3",
+            )
+            for number in (1, 2, 3)
+        ],
+    )
+
+    service.remove_voices_except(local_timeline, scene_numbers={1, 3})
+
+    assert service.voice_scene_numbers(local_timeline) == [1, 3]

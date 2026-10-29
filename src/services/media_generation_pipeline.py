@@ -199,6 +199,14 @@ class MediaGenerationPipeline:
                 )
 
             audio_timeline = job.audio_timeline or AudioTimeline()
+
+            # A voice from an earlier run for a scene that has none now (it became a visual-only
+            # shot, or the scene no longer exists) would stay on the timeline and be heard.
+            self.voice_timeline_service.remove_voices_except(
+                audio_timeline,
+                scene_numbers={result.scene_number for result in results},
+            )
+
             self.voice_timeline_service.attach_many(
                 audio_timeline, results=results, replace=True
             )
