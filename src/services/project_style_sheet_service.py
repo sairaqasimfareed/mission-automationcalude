@@ -116,7 +116,7 @@ class ProjectStyleSheetService:
                 "You only state what the script supports and never invent a country, "
                 "year or place it does not give."
             ),
-            prompt_version="project_style_sheet_prompt_v1.1.0",
+            prompt_version="project_style_sheet_prompt_v1.2.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "ProjectStyleSheetService",
@@ -243,13 +243,17 @@ class ProjectStyleSheetService:
         labels = "\n".join(
             f"{label}: <{hint}>"
             for label, hint in (
-                ("SETTING", "where and when the video is set, only if the script says"),
+                (
+                    "SETTING",
+                    "the place and period the whole video is set in, only if the script "
+                    "says; not what lies in it or what happens there",
+                ),
                 (
                     "BUILDINGS",
                     "what is built there: structures, materials, colours, condition",
                 ),
                 ("CLIMATE", "weather, season and the plants or land"),
-                ("LIGHTING", "the light the whole video is graded in"),
+                ("LIGHTING", "the one base light every scene shares"),
                 (
                     "PALETTE",
                     "the colours and grade of the footage itself, as plain colour "
@@ -273,7 +277,11 @@ class ProjectStyleSheetService:
             "abstract, no place named, no era - write NONE for that label. Never "
             "guess a country, year or culture. Each value is one or two plain "
             "sentences of concrete, visual detail (under 40 words), with no story "
-            "and never the words 'same', 'as before' or 'similar'."
+            "and never the words 'same', 'as before' or 'similar'. Every value is "
+            "repeated in every clip, so it must be true of EVERY scene: name no "
+            "person, object or event that belongs to only some scenes, and describe "
+            "nothing that changes during the video (no 'turns cooler', 'then', "
+            "'dims toward the close'). The mood of single scenes is not yours to write."
         )
 
     @staticmethod

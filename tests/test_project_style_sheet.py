@@ -368,3 +368,20 @@ def test_a_place_the_brief_names_is_kept() -> None:
     service, _llm = _service("SETTING: A chart room in Philadelphia, 1822\n")
 
     assert service.draft(job).setting == "A chart room in Philadelphia, 1822"
+
+
+def test_the_prompt_asks_for_values_true_of_every_scene_not_one_scenes_mood() -> None:
+    """Live, 2026-10-29 (Lost Sea): the look said "tightens into a harder pool for Franklin's red-pen
+    beat, turns cooler for the twist, dims toward the close" and "a London magazine page from 1708",
+    and every prompt repeated it, in scenes with no Franklin and no magazine."""
+
+    service, llm = _service("NONE")
+
+    service.draft(_job())
+
+    prompt = llm.requests[0].prompt
+    assert "must be true of EVERY scene" in prompt
+    assert "name no person, object or event that belongs to only some scenes" in prompt
+    assert "nothing that changes during the video" in prompt
+    assert "LIGHTING: <the one base light every scene shares>" in prompt
+    assert "not what lies in it or what happens there" in prompt

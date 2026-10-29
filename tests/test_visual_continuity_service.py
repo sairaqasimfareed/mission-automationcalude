@@ -367,3 +367,27 @@ def test_a_person_named_by_a_pronoun_stays_on_screen() -> None:
     )
 
     assert bible.clip_entries[2].on_screen_entity_names == ["Captain Briggs"]
+
+
+def test_a_person_named_only_two_scenes_later_is_not_in_a_map_scene() -> None:
+    """Live, 2026-10-29 (Lost Sea): Ben Franklin's biography opened the prompt of scene 1, "This map is
+    wrong. Can you spot it?", although he is first named three scenes on."""
+
+    scenes = [
+        _scene(1, "This map is wrong. Can you spot it?"),
+        _scene(2, "Paris, presented in 1750 and printed in 1752."),
+        _scene(3, "The map draws a large inland sea."),
+        _scene(4, "That land was blank. Nations lived there."),
+        _scene(5, "Ben Franklin once marked it with two red lines."),
+    ]
+    content = "\n\n".join(_scene_block(n, "Ben Franklin") for n in (1, 2, 3, 4, 5))
+    bible = VisualContinuityService(llm_service=_StubLLMService(content=content)).build(  # type: ignore[arg-type]
+        scenes=scenes,
+        continuity_bible=_continuity_bible(),
+        script_lock_hash="a" * 64,
+    )
+    on_screen = {e.scene_number: e.on_screen_entity_names for e in bible.clip_entries}
+
+    assert on_screen[1] == [] and on_screen[2] == [] and on_screen[3] == []
+    assert on_screen[4] == ["Ben Franklin"]
+    assert on_screen[5] == ["Ben Franklin"]
