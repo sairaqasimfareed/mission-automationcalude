@@ -107,6 +107,58 @@ _RANGE_RULES = {
 }
 
 
+# What a scene's visual must show, by range. STORY_ONLY is literal: the 2026-10-29 Moving Desert run
+# (a documentary about map labels) got a draught lifting a paper corner, a door opening and a Pacific
+# chart, because the one shared rule demanded "ONE concrete event" per clip, a different effect each
+# time and different subjects in neighbouring scenes - which a script that keeps returning to one
+# subject cannot honour without inventing.
+_SHOW_RULES = {
+    VisualRange.STORY_ONLY: (
+        "- Show exactly what THIS narration says, using only the objects, places and people the "
+        "narration or the style brief names. Nothing else may appear: no extra prop, no event, no "
+        "weather or draught, no door, no object from another scene.\n"
+        "- Movement is one small action the narration or the style brief already implies (a hand "
+        "resting on the sheet, a slow push-in, the light shifting). Do not invent an event to make a "
+        "scene interesting.\n"
+        "- A line that only asks a question or links two ideas ('So did the label stop anyone?') shows "
+        "the video's own subject plainly and quietly - never leave it empty.\n"
+        "- Neighbouring scenes may show the same subject when the script keeps to it; vary only the "
+        "framing or the one small action.\n"
+        "- Never name a city, country or year the narration and style brief do not name.\n"
+    ),
+    VisualRange.CINEMATIC: (
+        "- Show the SPECIFIC thing the narration says or points to, with ONE concrete event or detail "
+        "that happens during the clip (a hand pressing, a jar rolling, a flame bending). Never only "
+        "'atmosphere' - not a dark room where nothing happens.\n"
+        "- Neighbouring scenes must differ in subject and framing; do not repeat a set-up twice in a row.\n"
+        "- No object or effect (something that tips, rolls, dents, leans, lifts or flickers by itself) may "
+        "be used in more than two scenes; find a different effect each time.\n"
+    ),
+}
+
+# Live, 2026-10-29: in STORY_ONLY mode almost every scene came back empty, because "write NONE if a scene
+# is best shown plainly" plus "add nothing the script does not contain" made NONE the safe answer. A
+# story-only scene always has a picture - the narration's subject, shown plainly.
+_NONE_RULES = {
+    VisualRange.STORY_ONLY: (
+        "- EVERY scene gets a visual. Never write NONE: when the narration states only a fact or a "
+        "question, show the subject it is about (or the video's own subject from the style brief) "
+        "plainly, in one or two sentences, with the one small movement allowed above.\n"
+    ),
+    VisualRange.CINEMATIC: (
+        "- If a scene is best shown plainly, write NONE for it instead of forcing something.\n"
+    ),
+}
+
+_STORY_EXAMPLES = (
+    "Examples of the level wanted (from an unrelated story):\n"
+    "  STRONG (narration: 'The harbour was closed in 1893.'): A wooden gate stands across the harbour "
+    "mouth, its chain lowered into the water, and a hand rests on the winch.\n"
+    "  WEAK: A mysterious harbour where a draught moves through the room.\n"
+    "  WEAK: Hard cut to black."
+)
+
+
 def default_range_for(genre_id: str) -> VisualRange:
     """Genres whose treatment lives on screen default to CINEMATIC; every other genre stays with the story."""
 
@@ -428,12 +480,7 @@ class SceneVisualWriterService:
             f"Write the visual for scenes {wanted} ONLY. For each, one or two plain sentences, at most 40 "
             "words: what the viewer SEES in that single clip.\n"
             "Rules:\n"
-            "- Show the SPECIFIC thing the narration says or points to, with ONE concrete event or detail "
-            "that happens during the clip (a hand pressing, a jar rolling, a flame bending). Never only "
-            "'atmosphere' - not a dark room where nothing happens.\n"
-            "- Neighbouring scenes must differ in subject and framing; do not repeat a set-up twice in a row.\n"
-            "- No object or effect (something that tips, rolls, dents, leans, lifts or flickers by itself) may "
-            "be used in more than two scenes; find a different effect each time.\n"
+            f"{_SHOW_RULES[visual_range]}"
             f"- Scene {first} is the OPENING: make it the most arresting, specific image of the whole video - "
             "close, physical, and about the narration's first idea. Scene "
             f"{all_scenes[-1].scene_number} is the LAST: land the story's final beat with one strong image.\n"
@@ -447,8 +494,8 @@ class SceneVisualWriterService:
             "- Never text, captions, labels or readable writing in the picture.\n"
             "- Non-graphic: no gore, wounds or decay.\n"
             "- Never the words 'same', 'as before', 'again', 'similar' - each scene stands alone.\n"
-            "- If a scene is best shown plainly, write NONE for it instead of forcing something.\n\n"
-            + _EXAMPLES
+            f"{_NONE_RULES[visual_range]}\n"
+            + (_EXAMPLES if cinematic else _STORY_EXAMPLES)
             + "\n\n"
             "Reply in exactly this form, one block per scene, blocks separated by a line of three dashes:\n"
             "SCENE: <the scene number>\n"
@@ -457,7 +504,11 @@ class SceneVisualWriterService:
                 if cinematic
                 else ""
             )
-            + "VISUAL: <what is seen, or NONE>"
+            + (
+                "VISUAL: <what is seen>"
+                if visual_range == VisualRange.STORY_ONLY
+                else "VISUAL: <what is seen, or NONE>"
+            )
         )
 
         return "\n\n".join(parts)

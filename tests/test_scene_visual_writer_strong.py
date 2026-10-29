@@ -125,10 +125,12 @@ def test_a_scene_with_no_known_place_gets_no_set_in_note() -> None:
     assert "Narration 1.  [set in" not in prompt
 
 
-def test_the_prompt_demands_a_specific_event_variety_and_plain_names() -> None:
+def test_the_cinematic_prompt_demands_a_specific_event_variety_and_plain_names() -> (
+    None
+):
     llm = _ScriptedLLM(["NONE"])
 
-    _service(llm).write(_job(3), visual_range=VisualRange.STORY_ONLY)
+    _service(llm).write(_job(3), visual_range=VisualRange.CINEMATIC)
 
     prompt = llm.requests[0].prompt
     for rule in (
@@ -141,6 +143,40 @@ def test_the_prompt_demands_a_specific_event_variety_and_plain_names() -> None:
         "at most 40 words",
     ):
         assert rule in prompt, rule
+
+
+def test_the_story_only_prompt_is_literal_and_does_not_demand_an_invented_event() -> (
+    None
+):
+    """Live, 2026-10-29 (Moving Desert): a draught, a door and a Pacific chart nobody mentioned."""
+
+    llm = _ScriptedLLM(["NONE"])
+
+    _service(llm).write(_job(3), visual_range=VisualRange.STORY_ONLY)
+
+    prompt = llm.requests[0].prompt
+    for rule in (
+        "Show exactly what THIS narration says",
+        "no weather or draught",
+        "Do not invent an event",
+        "asks a question or links two ideas",
+        "EVERY scene gets a visual. Never write NONE",
+        "may show the same subject",
+        "Never name a city, country or year",
+        "decided by ITS OWN narration",
+        "at most 40 words",
+    ):
+        assert rule in prompt, rule
+
+    for demand in (
+        "ONE concrete event or detail",
+        "Neighbouring scenes must differ",
+        "find a different effect each time",
+        "ceiling fan",
+        "write NONE for it instead of forcing",
+        "<what is seen, or NONE>",
+    ):
+        assert demand not in prompt, demand
 
 
 def test_glimpse_cap_is_one_scene_in_four_and_at_least_one() -> None:
