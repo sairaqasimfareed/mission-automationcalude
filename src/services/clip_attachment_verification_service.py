@@ -30,7 +30,11 @@ from src.services.media_technical_validation_service import (
     MediaTechnicalValidationService,
 )
 from src.services.reference_status import identities_by_name
-from src.services.scene_reference_override import OVERRIDE_LABEL
+from src.services.scene_reference_override import (
+    OVERRIDE_LABEL,
+    UPLOAD_LABEL,
+    uploaded_references,
+)
 from src.services.scene_visual_treatment import effective_on_screen_names
 from src.services.video_provider_rules import MUSE_MIN_CLIP_SECONDS
 
@@ -345,6 +349,61 @@ class ClipAttachmentVerificationService:
             )
 
     def _check_references(
+        self, job: VideoJob, scene: Scene, result: SceneClipVerification
+    ) -> None:
+        self._check_automatic_references(job, scene, result)
+        self._check_uploaded_references(job, scene, result)
+
+    def _check_uploaded_references(
+        self, job: VideoJob, scene: Scene, result: SceneClipVerification
+    ) -> None:
+        """The pictures the operator uploaded to this scene: each one is expected in the request
+        that made the clip, and one that was not sent is flagged."""
+
+        uploads = uploaded_references(job.extracted_frame_asset_index, scene)
+
+        if not uploads:
+            return
+
+        sent = self._references_sent(job, scene)
+
+        if sent is None:
+            return
+
+        sent_checksums = {checksum for _name, checksum in sent}
+        missing = 0
+
+        for upload in uploads:
+            attached = upload.checksum in sent_checksums
+
+            if not attached:
+                missing += 1
+
+            result.references.append(
+                SceneReferenceStatus(
+                    name=UPLOAD_LABEL,
+                    is_person=False,
+                    state=(
+                        ReferenceUse.ATTACHED if attached else ReferenceUse.NOT_ATTACHED
+                    ),
+                    reference_file=upload.source_path,
+                    reference_scene=None,
+                )
+            )
+
+        if missing:
+            self._add(
+                result,
+                ClipVerificationIssueCode.REFERENCE_NOT_ATTACHED,
+                ClipVerificationSeverity.WARNING,
+                f"You uploaded {missing} reference picture"
+                f"{'' if missing == 1 else 's'} for this scene, but its clip was made "
+                "without "
+                f"{'it' if missing == 1 else 'them'} - regenerate the scene to use "
+                f"{'it' if missing == 1 else 'them'}.",
+            )
+
+    def _check_automatic_references(
         self, job: VideoJob, scene: Scene, result: SceneClipVerification
     ) -> None:
         """

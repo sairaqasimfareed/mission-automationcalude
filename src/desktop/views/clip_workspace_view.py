@@ -94,6 +94,7 @@ from src.services.scene_generation_dispatch_service import (
 )
 from src.services.scene_hold import clip_sizing_seconds
 from src.services.scene_prompt_export_service import ScenePromptExportService
+from src.services.scene_reference_override import uploaded_references
 from src.services.scene_reference_service import SceneReferenceService
 from src.services.scene_visual_treatment import is_graphic_scene
 from src.services.split_scene_parts import (
@@ -1465,6 +1466,19 @@ class ClipWorkspaceView(QWidget):
                 )
                 reference_buttons.append(reference_button)
 
+            upload_reference_button = button("Upload reference image", variant="ghost")
+            upload_reference_button.setToolTip(
+                "Add a picture from your computer (PNG, JPG or WebP) to this scene's "
+                "references. It is sent in addition to the others; nothing is replaced."
+            )
+            upload_reference_button.setEnabled(not is_generating)
+            upload_reference_button.clicked.connect(
+                lambda checked=False, number=scene.scene_number: (
+                    self._handle_upload_scene_reference(number)
+                )
+            )
+            reference_buttons.append(upload_reference_button)
+
             if reference.has_override:
                 clear_reference_button = button("Remove my reference", variant="ghost")
                 clear_reference_button.setEnabled(not is_generating)
@@ -1509,7 +1523,23 @@ class ClipWorkspaceView(QWidget):
             [reference.image_path] if reference.image_path is not None else []
         )
 
+        job = self._current_job()
+        scene = (
+            next((s for s in job.scenes if s.scene_number == scene_number), None)
+            if job is not None
+            else None
+        )
+        uploads = (
+            uploaded_references(job.extracted_frame_asset_index, scene)
+            if job is not None and scene is not None
+            else []
+        )
+        uploaded_paths = {upload.source_path for upload in uploads}
+
         for index, path in enumerate(paths):
+            if path in uploaded_paths:
+                continue  # drawn below, each with its own remove button
+
             pixmap = QPixmap(path)
 
             if pixmap.isNull():
@@ -1539,6 +1569,33 @@ class ClipWorkspaceView(QWidget):
             cross.clicked.connect(
                 lambda _=False, n=name, s=scene_number: self._handle_remove_reference(
                     n, s
+                )
+            )
+            cell.addWidget(picture)
+            cell.addWidget(cross, alignment=Qt.AlignmentFlag.AlignHCenter)
+            line.addLayout(cell)
+
+        for upload in uploads:
+            pixmap = QPixmap(upload.source_path)
+
+            if pixmap.isNull():
+                continue
+
+            picture = QLabel()
+            picture.setPixmap(
+                pixmap.scaledToWidth(72, Qt.TransformationMode.SmoothTransformation)
+            )
+            cell = QVBoxLayout()
+            cross = QPushButton()
+            cross.setIcon(icon("x-circle"))
+            cross.setFixedSize(28, 28)
+            cross.setToolTip("Remove this uploaded picture from the scene")
+            cross.setAccessibleName(
+                f"Remove uploaded reference picture from scene {scene_number}"
+            )
+            cross.clicked.connect(
+                lambda _=False, a=upload.asset_id, s=scene_number: (
+                    self._handle_remove_uploaded_reference(s, a)
                 )
             )
             cell.addWidget(picture)
@@ -1694,6 +1751,52 @@ class ClipWorkspaceView(QWidget):
             return
 
         remove_from_scene(job, name, scene_number)
+        self._job_store.add(job)
+        self._on_change()
+
+    def _handle_upload_scene_reference(self, scene_number: int) -> None:
+        job = self._current_job()
+
+        if job is None:
+            return
+
+        file_path, _selected_filter = QFileDialog.getOpenFileName(
+            self,
+            f"Upload reference image for scene {scene_number}",
+            "",
+            "Pictures (*.png *.jpg *.jpeg *.webp)",
+        )
+
+        if not file_path:
+            return
+
+        try:
+            self._scene_reference_service.add_uploaded_reference(
+                job, scene_number, file_path
+            )
+        except ValueError as error:
+            self._record_error(
+                job,
+                f"Could not use that picture for scene {scene_number}: {error}",
+                on_retry=lambda: self._handle_upload_scene_reference(scene_number),
+            )
+
+            return
+
+        self._job_store.add(job)
+        self._on_change()
+
+    def _handle_remove_uploaded_reference(
+        self, scene_number: int, asset_id: str
+    ) -> None:
+        job = self._current_job()
+
+        if job is None:
+            return
+
+        self._scene_reference_service.remove_uploaded_reference(
+            job, scene_number, asset_id
+        )
         self._job_store.add(job)
         self._on_change()
 

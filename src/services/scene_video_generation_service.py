@@ -78,7 +78,9 @@ from src.services.scene_hold import clip_sizing_seconds
 from src.services.scene_prompt_export_service import ScenePromptExportService
 from src.services.scene_reference_override import (
     OVERRIDE_LABEL,
+    UPLOAD_LABEL,
     override_reference_for_scene,
+    uploaded_references,
     with_override_sentence,
 )
 from src.services.scene_visual_treatment import effective_on_screen_names
@@ -1518,6 +1520,32 @@ class SceneVideoGenerationService:
             )
 
     def _resolve_reference_assets(
+        self, job: VideoJob, scene: Scene
+    ) -> list[GoogleFlowReferenceAsset]:
+        """Every reference this scene is sent: the automatic and picked ones, then the pictures
+        the operator uploaded to the scene. An upload is added to the rest and never replaces one;
+        a picture that is already in the list (same file content) is not sent twice."""
+
+        resolved = self._resolve_automatic_reference_assets(job, scene)
+        known = {reference.checksum for reference in resolved}
+
+        for upload in uploaded_references(job.extracted_frame_asset_index, scene):
+            if upload.checksum in known:
+                continue
+
+            known.add(upload.checksum)
+            resolved.append(
+                GoogleFlowReferenceAsset(
+                    source_path=upload.source_path,
+                    checksum=upload.checksum,
+                    role=GoogleFlowReferenceRole.LOCATION,
+                    identity_name=UPLOAD_LABEL,
+                )
+            )
+
+        return resolved
+
+    def _resolve_automatic_reference_assets(
         self, job: VideoJob, scene: Scene
     ) -> list[GoogleFlowReferenceAsset]:
         """

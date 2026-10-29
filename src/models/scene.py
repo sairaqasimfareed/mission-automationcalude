@@ -159,6 +159,11 @@ class Scene(MissionBaseModel):
     # field existed); None without one = nobody has decided, so the app may pick one.
     reference_pick_source: ReferencePickSource | None = None
 
+    # Pictures the operator uploaded for this scene. They are sent IN ADDITION to every other
+    # reference (characters, places, a picked frame) and replace none of them; the operator
+    # removes each one by hand.
+    extra_reference_asset_ids: list[str] = Field(default_factory=list)
+
     # Character-Oriented Video mode: the attributed lines spoken on camera in this scene, in
     # order (two speakers = a two-person scene). Empty for an ordinary narrated scene.
     # `narration` is the spoken words themselves, so voice timing, clip sizing and subtitles

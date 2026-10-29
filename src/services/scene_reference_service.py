@@ -15,9 +15,11 @@ was made with it.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
+
+from PIL import Image
 
 from src.models.scene import ReferencePickSource, Scene
 from src.models.video_job import VideoJob
@@ -41,6 +43,7 @@ from src.services.reference_status import identities_by_name, reference_status
 from src.services.scene_reference_override import (
     OVERRIDE_LABEL,
     override_reference_for_scene,
+    uploaded_references,
 )
 from src.services.scene_visual_treatment import (
     effective_on_screen_names,
@@ -53,6 +56,9 @@ from src.shared.logger import logger
 NEAREST_SCENES = 4
 DEFAULT_LIMIT = 12
 ALL_SCENES_LIMIT = 30
+
+# The picture types an operator may upload as a scene's reference.
+_PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 
 
 class _FrameSource(Protocol):
@@ -417,6 +423,74 @@ class SceneReferenceService:
             f"Scene {scene_number} will use a frame of scene {candidate.scene_number}.",
         )
 
+    def add_uploaded_reference(
+        self, job: VideoJob, scene_number: int, picture_path: str | Path
+    ) -> ReferenceFillResult:
+        """Add a picture the operator uploaded to this scene's references.
+
+        It goes WITH everything else the scene is sent - the characters' and places' pictures
+        and a frame picked for the scene - and replaces none of it. Any number may be added;
+        the operator removes any of them by hand."""
+
+        scene = self._scene(job, scene_number)
+        path = Path(picture_path)
+
+        if not path.is_file():
+            raise ValueError("That picture file could not be found.")
+
+        if path.suffix.lower() not in _PICTURE_SUFFIXES:
+            raise ValueError("Choose a PNG, JPG or WebP picture.")
+
+        try:
+            with Image.open(path) as picture:
+                picture.verify()
+        except (OSError, SyntaxError, ValueError) as error:
+            raise ValueError(f"That file is not a readable picture: {error}") from error
+
+        storage = AssetStorageService(
+            storage_root=self._storage_root,
+            asset_index=job.extracted_frame_asset_index,
+        )
+        stored = storage.store_extracted_frame(
+            source_path=path,
+            project_id=str(job.id),
+            scene_number=scene_number,
+            title=f"Reference for scene {scene_number} (uploaded)",
+            metadata={
+                "selection_method": "scene_upload",
+                "reference_kind": ReferenceKind.ENVIRONMENT.value,
+                "added_for_scene": scene_number,
+                "chosen_by_operator": True,
+                "uploaded_by_operator": True,
+            },
+        )
+
+        if not stored.success or stored.asset is None:
+            raise ValueError(f"The picture could not be saved: {stored.message}")
+
+        asset_id = str(stored.asset.id)
+
+        if asset_id in scene.extra_reference_asset_ids:
+            return ReferenceFillResult(
+                True, f"Scene {scene_number} already has that picture."
+            )
+
+        scene.extra_reference_asset_ids.append(asset_id)
+
+        return ReferenceFillResult(
+            True, f"Scene {scene_number} will also use the picture you uploaded."
+        )
+
+    def remove_uploaded_reference(
+        self, job: VideoJob, scene_number: int, asset_id: str
+    ) -> None:
+        """Take one uploaded picture off the scene (nothing else changes)."""
+
+        scene = self._scene(job, scene_number)
+        scene.extra_reference_asset_ids = [
+            kept for kept in scene.extra_reference_asset_ids if kept != asset_id
+        ]
+
     def clear_override(self, job: VideoJob, scene_number: int) -> None:
         scene = self._scene(job, scene_number)
         scene.reference_override_asset_id = None
@@ -434,7 +508,47 @@ class SceneReferenceService:
     # ----------------------------------------------------------------------- status
 
     def status(self, job: VideoJob, scene: Scene) -> SceneReferenceStatus:
-        """What this scene's reference is, in words, for its row on the Clips tab."""
+        """What this scene's reference is, in words, for its row on the Clips tab. The pictures
+        the operator uploaded for the scene are added to whatever else it has."""
+
+        status = self._automatic_status(job, scene)
+        uploaded = uploaded_references(job.extracted_frame_asset_index, scene)
+
+        if not uploaded:
+            return status
+
+        count = len(uploaded)
+        paths = status.image_paths or (
+            [status.image_path] if status.image_path is not None else []
+        )
+        names = [*status.image_names, *([""] * len(paths))][: len(paths)]
+
+        text = (
+            f"{status.text} Also sent: {count} picture"
+            f"{'' if count == 1 else 's'} you uploaded."
+        )
+        role = status.role
+        sent = references_sent(job, scene)
+
+        if sent is not None and any(
+            reference.checksum not in {checksum for _name, checksum in sent}
+            for reference in uploaded
+        ):
+            text += " This scene's clip was made without it - regenerate to use it."
+            role = "warning"
+
+        return replace(
+            status,
+            text=text,
+            role=role,
+            has_reference=True,
+            needs_reference=False,
+            image_path=status.image_path or uploaded[0].source_path,
+            image_paths=[*paths, *(reference.source_path for reference in uploaded)],
+            image_names=[*names, *([""] * count)],
+        )
+
+    def _automatic_status(self, job: VideoJob, scene: Scene) -> SceneReferenceStatus:
 
         bible = job.visual_continuity_bible
         entry = bible.entry_for_scene(scene.scene_number) if bible is not None else None

@@ -20,6 +20,9 @@ from src.models.scene import Scene
 # Shown by the Clip check as who/what the attached picture stands for.
 OVERRIDE_LABEL = "Reference you picked for this scene"
 
+# Shown by the Clip check for a picture the operator uploaded to add to a scene.
+UPLOAD_LABEL = "Reference you uploaded for this scene"
+
 # Said in the prompt next to the picture: a bare image carries less than the image plus a
 # line saying what it is for.
 OVERRIDE_PROMPT_SENTENCE = (
@@ -77,3 +80,43 @@ def with_override_sentence(prompt: str) -> str:
         return prompt
 
     return f"{prompt.rstrip()} {OVERRIDE_PROMPT_SENTENCE}"
+
+
+@dataclass(frozen=True)
+class UploadedReference:
+    asset_id: str
+    source_path: str
+    checksum: str
+
+
+def uploaded_references(
+    asset_index: AssetIndex, scene: Scene
+) -> list[UploadedReference]:
+    """The pictures the operator uploaded to this scene that still exist, in the order added.
+
+    They are sent beside every other reference, never instead of one. An id that no longer
+    resolves, or whose file is gone, is left out."""
+
+    found: list[UploadedReference] = []
+
+    for asset_id in scene.extra_reference_asset_ids:
+        try:
+            asset = asset_index.get(asset_id)
+        except ValueError:
+            continue
+
+        if asset is None or not Path(asset.file_path).is_file():
+            continue
+
+        path = Path(asset.file_path)
+
+        found.append(
+            UploadedReference(
+                asset_id=asset_id,
+                source_path=str(path),
+                checksum=asset.content_hash
+                or hashlib.sha256(path.read_bytes()).hexdigest(),
+            )
+        )
+
+    return found
