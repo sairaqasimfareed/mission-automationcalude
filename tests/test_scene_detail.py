@@ -793,3 +793,13 @@ def test_the_prompt_never_dates_a_room_and_keeps_map_writing_unreadable() -> Non
     assert "never date it" in prompt
     assert "never say a label is legible or in capitals" in prompt
     assert "no legible words or lettering" in prompt
+
+
+def test_the_prompt_allows_only_the_one_small_prop_the_scene_visual_names() -> None:
+    llm = _ScriptedLLM([_block(1)])
+
+    _service(llm).draft(_job(1))
+
+    prompt = llm.requests[0].prompt
+    assert "names ONE small prop" in prompt
+    assert "add no other" in prompt

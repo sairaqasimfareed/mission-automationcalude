@@ -157,6 +157,8 @@ def test_the_story_only_prompt_is_literal_and_does_not_demand_an_invented_event(
     prompt = llm.requests[0].prompt
     for rule in (
         "Show exactly what THIS narration says",
+        "add ONE small prop that plainly belongs in the room",
+        "At most one prop in a scene",
         "no weather or draught",
         "Do not invent an event",
         "asks a question or links two ideas",

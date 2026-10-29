@@ -115,15 +115,19 @@ _RANGE_RULES = {
 _SHOW_RULES = {
     VisualRange.STORY_ONLY: (
         "- Show exactly what THIS narration says, using only the objects, places and people the "
-        "narration or the style brief names. Nothing else may appear: no extra prop, no event, no "
-        "weather or draught, no door, no object from another scene.\n"
+        "narration or the style brief names. Nothing else may appear: no event, no weather or "
+        "draught, no door, no object from another scene. The one exception is the SMALL PROP below.\n"
         "- Movement is one small action the narration or the style brief already implies (a hand "
         "resting on the sheet, a slow push-in, the light shifting). Do not invent an event to make a "
         "scene interesting.\n"
         "- A line that only asks a question or links two ideas ('So did the label stop anyone?') shows "
         "the video's own subject plainly and quietly - never leave it empty.\n"
-        "- Neighbouring scenes may show the same subject when the script keeps to it; vary only the "
-        "framing or the one small action.\n"
+        "- Neighbouring scenes may show the same subject when the script keeps to it. When the scene "
+        "before would otherwise look the same, add ONE small prop that plainly belongs in the room "
+        "the style brief describes (for a chart room: brass dividers, a magnifying glass, a pencil, "
+        "a ruler, a paper weight) and is merely present or handled - never an event, never a new "
+        "subject. At most one prop in a scene, a different prop from the neighbouring scenes', and "
+        "no prop at all when the beat already differs from the one before.\n"
         "- Never name a city, country or year the narration and style brief do not name.\n"
     ),
     VisualRange.CINEMATIC: (
