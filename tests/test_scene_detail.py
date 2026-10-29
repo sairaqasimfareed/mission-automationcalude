@@ -780,3 +780,16 @@ def test_the_prompt_carries_the_neighbouring_beats_and_the_name_only_rule() -> N
         "Never name a city, country or year the narration and style brief do not"
         in prompt
     )
+
+
+def test_the_prompt_never_dates_a_room_and_keeps_map_writing_unreadable() -> None:
+    """Live, 2026-10-29: "a dim chart room of the 1840s" and "the word DESERT in pale capitals"."""
+
+    llm = _ScriptedLLM([_block(1)])
+
+    _service(llm).draft(_job(1))
+
+    prompt = llm.requests[0].prompt
+    assert "never date it" in prompt
+    assert "never say a label is legible or in capitals" in prompt
+    assert "no legible words or lettering" in prompt

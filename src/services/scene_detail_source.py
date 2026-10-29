@@ -22,7 +22,8 @@ from src.models.visual_continuity import ClipContinuityEntry
 # sound only as a short closing (the clips showed props and atmosphere, not the narration's action).
 # 4: the shot plan's action and the bible's location are no longer sent (they were invented
 # upstream); the neighbouring beats are, and the writer may name only what the script or brief names.
-DETAIL_WRITING_REVISION = 4
+# 5: a room is never dated, and writing on a map or sheet is described as unreadable lettering.
+DETAIL_WRITING_REVISION = 5
 
 
 def scene_detail_source_hash(

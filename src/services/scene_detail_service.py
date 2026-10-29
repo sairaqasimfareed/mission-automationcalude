@@ -185,7 +185,7 @@ class SceneDetailService:
                 "front of the camera in concrete detail. You never add events the "
                 "script and the shot do not contain."
             ),
-            prompt_version="scene_detail_prompt_v1.5.0",
+            prompt_version="scene_detail_prompt_v1.6.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "SceneDetailService",
@@ -387,7 +387,14 @@ class SceneDetailService:
             "places and people the narration or the style brief names; anything else "
             "is the plain room, table, lamp and light the style brief describes. "
             "Never name a city, country or year the narration and style brief do not "
-            "name.\n\n"
+            "name. A room or table the style brief describes is not an era: open with "
+            "the room alone ('In a dim chart room, ...') and never date it, even when "
+            "the maps on its table are from a certain decade.\n\n"
+            "Writing on a map, sheet, sign or card is never readable: a video "
+            "generator garbles words. Describe it as a band, line or block of "
+            "unreadable lettering or ink marks. Never spell out a word, never say a "
+            "label is legible or in capitals, and end any such scene's paragraph with "
+            "'no legible words or lettering'.\n\n"
             "Rules: describe only what the narration and the style brief "
             "contain; add no event, person or object they do not imply; no on-screen "
             "text; never the words 'same', 'as before' or 'similar'; do not repeat "
