@@ -205,6 +205,9 @@ class EnrichedScenePromptService:
         base_prompt_text = rules.finalize_prompt(
             base_prompt_text, duration_seconds, job.aspect_ratio
         )
+        # The box the operator reads and edits states the length the clip really gets, not the
+        # one the prompt was compiled with before the voice existed.
+        editable_text = rules.align_duration(editable_text, duration_seconds)
 
         return EnrichedScenePrompt(
             scene_number=scene.scene_number,

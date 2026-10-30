@@ -1466,9 +1466,11 @@ class ClipWorkspaceView(QWidget):
                 )
                 reference_buttons.append(reference_button)
 
-            upload_reference_button = button("Upload reference image", variant="ghost")
+            upload_reference_button = button(
+                "Upload reference image(s)", variant="ghost"
+            )
             upload_reference_button.setToolTip(
-                "Add a picture from your computer (PNG, JPG or WebP) to this scene's "
+                "Add one or more pictures from your computer (PNG, JPG or WebP) to this scene's "
                 "references. It is sent in addition to the others; nothing is replaced."
             )
             upload_reference_button.setEnabled(not is_generating)
@@ -1760,30 +1762,37 @@ class ClipWorkspaceView(QWidget):
         if job is None:
             return
 
-        file_path, _selected_filter = QFileDialog.getOpenFileName(
+        file_paths, _selected_filter = QFileDialog.getOpenFileNames(
             self,
-            f"Upload reference image for scene {scene_number}",
+            f"Upload reference images for scene {scene_number}",
             "",
             "Pictures (*.png *.jpg *.jpeg *.webp)",
         )
 
-        if not file_path:
+        if not file_paths:
             return
 
         try:
-            self._scene_reference_service.add_uploaded_reference(
-                job, scene_number, file_path
+            added, problems = self._scene_reference_service.add_uploaded_references(
+                job, scene_number, file_paths
             )
         except ValueError as error:
+            problems = [str(error)]
+            added = 0
+
+        if added:
+            self._job_store.add(job)
+
+        if problems:
             self._record_error(
                 job,
-                f"Could not use that picture for scene {scene_number}: {error}",
+                f"Could not use {len(problems)} of {len(file_paths)} picture(s) for "
+                f"scene {scene_number}: " + "; ".join(problems),
                 on_retry=lambda: self._handle_upload_scene_reference(scene_number),
             )
 
             return
 
-        self._job_store.add(job)
         self._on_change()
 
     def _handle_remove_uploaded_reference(

@@ -1015,7 +1015,7 @@ def test_every_scene_row_has_an_upload_reference_image_button(qapp, tmp_path: Pa
     uploads = [
         b
         for b in view.findChildren(QPushButton)
-        if b.text() == "Upload reference image"
+        if b.text() == "Upload reference image(s)"
     ]
 
     assert len(uploads) == len(job.scenes)
@@ -1035,7 +1035,7 @@ def test_the_upload_button_adds_the_picture_and_keeps_the_pick(  # type: ignore[
     picked = scene.reference_override_asset_id
     picture = _real_picture(tmp_path)
     monkeypatch.setattr(
-        QFileDialog, "getOpenFileName", lambda *a, **k: (str(picture), "")
+        QFileDialog, "getOpenFileNames", lambda *a, **k: ([str(picture)], "")
     )
     view.refresh(job)
     _flush()
@@ -1043,7 +1043,7 @@ def test_the_upload_button_adds_the_picture_and_keeps_the_pick(  # type: ignore[
     next(
         b
         for b in view.findChildren(QPushButton)
-        if b.text() == "Upload reference image"
+        if b.text() == "Upload reference image(s)"
     ).click()
 
     assert scene.reference_override_asset_id == picked
@@ -1073,14 +1073,76 @@ def test_cancelling_the_upload_dialog_changes_nothing(qapp, tmp_path: Path, monk
     from PySide6.QtWidgets import QFileDialog
 
     view, job = _clips_view(qapp, tmp_path)
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("", ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a, **k: ([], ""))
     view.refresh(job)
     _flush()
 
     next(
         b
         for b in view.findChildren(QPushButton)
-        if b.text() == "Upload reference image"
+        if b.text() == "Upload reference image(s)"
     ).click()
 
     assert job.scenes[0].extra_reference_asset_ids == []
+
+
+def test_several_pictures_are_added_in_one_call(tmp_path: Path) -> None:
+    job = _job()
+    service = _service(tmp_path)
+    pictures = [_real_picture(tmp_path, f"p{n}.png", 30 * n) for n in range(1, 4)]
+
+    added, problems = service.add_uploaded_references(job, 3, pictures)
+
+    assert (added, problems) == (3, [])
+    assert len(_scene_of(job, 3).extra_reference_asset_ids) == 3
+
+
+def test_a_bad_file_among_several_is_skipped_and_named_and_the_rest_are_added(
+    tmp_path: Path,
+) -> None:
+    job = _job()
+    service = _service(tmp_path)
+    fake = tmp_path / "fake.png"
+    fake.write_bytes(b"not an image")
+    good = _real_picture(tmp_path, "good.png")
+
+    added, problems = service.add_uploaded_references(job, 3, [good, fake])
+
+    assert added == 1
+    assert len(problems) == 1 and problems[0].startswith("fake.png: ")
+    assert len(_scene_of(job, 3).extra_reference_asset_ids) == 1
+
+
+def test_adding_several_to_a_scene_that_does_not_exist_is_refused(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="does not exist"):
+        _service(tmp_path).add_uploaded_references(
+            _job(), 99, [_real_picture(tmp_path)]
+        )
+
+
+def test_the_dialog_lets_the_operator_pick_several_and_all_are_added(  # type: ignore[no-untyped-def]
+    qapp, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QFileDialog
+
+    view, job = _clips_view(qapp, tmp_path)
+    scene = job.scenes[0]
+    view._job_store.add(job)  # noqa: SLF001
+    pictures = [_real_picture(tmp_path, f"p{n}.png", 40 * n) for n in range(1, 4)]
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileNames",
+        lambda *a, **k: ([str(p) for p in pictures], ""),
+    )
+    view.refresh(job)
+    _flush()
+
+    next(
+        b
+        for b in view.findChildren(QPushButton)
+        if b.text() == "Upload reference image(s)"
+    ).click()
+
+    assert len(scene.extra_reference_asset_ids) == 3

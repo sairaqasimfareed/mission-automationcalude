@@ -169,6 +169,27 @@ class VideoProviderRules:
 
         return float(flow_clip_profile_for(self.provider).clamp(narration_seconds))
 
+    def align_duration(self, prompt: str, target_seconds: float) -> str:
+        """`prompt` with only its length corrected to the real target: the stated duration and the
+        last shot beat. What the Prompts tab shows in the editable box, so the box and the request
+        agree on how long the clip is (live, 2026-10-30: the box said 4 seconds, the clip was made
+        at 5)."""
+
+        if self.provider == VideoProvider.MUSE:
+            target_seconds = muse_target_seconds(target_seconds)
+
+        return self._with_duration(prompt, target_seconds)
+
+    @staticmethod
+    def _with_duration(prompt: str, target_seconds: float) -> str:
+        prompt = _DURATION_STATEMENT_PATTERN.sub(
+            lambda match: f"Duration: {target_seconds:.0f} seconds{match.group(1)}",
+            prompt,
+        )
+        prompt = _extend_last_beat_to_real_duration(prompt, target_seconds)
+
+        return _bound_flat_action_to_real_duration(prompt, target_seconds)
+
     def finalize_prompt(
         self,
         prompt: str,
@@ -186,12 +207,7 @@ class VideoProviderRules:
         if self.provider == VideoProvider.MUSE:
             target_seconds = muse_target_seconds(target_seconds)
 
-        prompt = _DURATION_STATEMENT_PATTERN.sub(
-            lambda match: f"Duration: {target_seconds:.0f} seconds{match.group(1)}",
-            prompt,
-        )
-        prompt = _extend_last_beat_to_real_duration(prompt, target_seconds)
-        prompt = _bound_flat_action_to_real_duration(prompt, target_seconds)
+        prompt = self._with_duration(prompt, target_seconds)
 
         if (
             self.provider == VideoProvider.MUSE

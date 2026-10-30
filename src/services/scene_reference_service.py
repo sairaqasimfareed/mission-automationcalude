@@ -15,6 +15,7 @@ was made with it.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
@@ -480,6 +481,29 @@ class SceneReferenceService:
         return ReferenceFillResult(
             True, f"Scene {scene_number} will also use the picture you uploaded."
         )
+
+    def add_uploaded_references(
+        self, job: VideoJob, scene_number: int, picture_paths: Sequence[str | Path]
+    ) -> tuple[int, list[str]]:
+        """Add every picture in `picture_paths` to the scene (see add_uploaded_reference).
+        A file that cannot be used is skipped, not fatal: the others are still added.
+
+        Returns (how many pictures the scene now has from this call, one plain message per file
+        that was skipped). Raises ValueError only when the scene does not exist."""
+
+        self._scene(job, scene_number)
+        added = 0
+        problems: list[str] = []
+
+        for picture in picture_paths:
+            try:
+                self.add_uploaded_reference(job, scene_number, picture)
+            except ValueError as error:
+                problems.append(f"{Path(picture).name}: {error}")
+            else:
+                added += 1
+
+        return added, problems
 
     def remove_uploaded_reference(
         self, job: VideoJob, scene_number: int, asset_id: str

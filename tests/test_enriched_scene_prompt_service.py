@@ -662,3 +662,77 @@ def test_an_unresolvable_pinned_account_falls_back_to_the_projects_provider() ->
     )
 
     assert "Muse" in (entry.execution_provider_label or "")
+
+
+def _job_with_a_prompt_that_states(text: str, provider: VideoProvider) -> VideoJob:
+    job = _split_job(provider)
+    job.genre_id = (
+        "genre.history"  # a 0.5 s lead-in before the voice, as on the live project
+    )
+    job.cinematic_prompt_package = CinematicPromptPackage(
+        script_lock_hash=_SCRIPT_LOCK_HASH,
+        prompts=[
+            ResolvedCinematicPrompt(
+                scene_number=1, script_lock_hash=_SCRIPT_LOCK_HASH, prompt_text=text
+            )
+        ],
+    )
+
+    return job
+
+
+def test_the_editable_box_states_the_length_the_clip_really_gets() -> None:
+    """Live, 2026-10-30: the Clips tab said "planned 5s" while the box on the Prompts tab said
+    "Duration: 4 seconds" - compiled before the voice was measured - and Copy-then-generate-by-hand
+    would have made a 4 second clip for a scene sized at 5."""
+
+    job = _job_with_a_prompt_that_states(
+        "A hand over a map. Duration: 4 seconds. Do not show any text.",
+        VideoProvider.MUSE,
+    )
+
+    entry = _service().build_entry(job=job, scene=_scene_with_narration(3.2))
+
+    assert (
+        entry.execution_duration_seconds == 5.0
+    )  # 3.2 s + 0.7 s crossfade + 0.5 s lead-in
+    assert "Duration: 5 seconds." in entry.editable_text
+    assert "Duration: 5 seconds." in entry.base_prompt_text  # what is sent
+    assert (
+        "Duration: 4 seconds." in entry.automatic_text
+    )  # the compiled text is unchanged
+
+
+def test_the_box_and_the_request_agree_for_flow_too() -> None:
+    job = _job_with_a_prompt_that_states(
+        "A hand over a map. Duration: 4 seconds. Do not show any text.",
+        VideoProvider.GOOGLE_FLOW,
+    )
+
+    entry = _service().build_entry(job=job, scene=_scene_with_narration(4.5))
+
+    assert entry.execution_duration_seconds == 6.0
+    assert "Duration: 6 seconds." in entry.editable_text
+    assert "Duration: 6 seconds." in entry.base_prompt_text
+
+
+def test_an_operators_own_prompt_also_shows_the_real_length() -> None:
+    from src.services.prompt_edit_service import save_edit
+
+    job = _job_with_a_prompt_that_states(
+        "A hand over a map. Duration: 4 seconds.", VideoProvider.MUSE
+    )
+    save_edit(job, 1, 0, "My words. Duration: 4 seconds.", automatic_text="x")
+
+    entry = _service().build_entry(job=job, scene=_scene_with_narration(3.2))
+
+    assert entry.is_edited is True
+    assert "My words. Duration: 5 seconds." in entry.editable_text
+
+
+def test_a_prompt_that_states_no_length_is_left_as_it_is_in_the_box() -> None:
+    job = _job_with_a_prompt_that_states("A hand over a map.", VideoProvider.MUSE)
+
+    entry = _service().build_entry(job=job, scene=_scene_with_narration(3.2))
+
+    assert entry.editable_text == "A hand over a map."
