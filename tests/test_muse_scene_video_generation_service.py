@@ -417,7 +417,8 @@ def test_submit_asks_muse_to_trim_when_narration_is_shorter_than_its_fixed_lengt
     service.generate_one(job, 1)
 
     prompt = provider.submitted_prompts[0]
-    assert "Duration: 4 seconds" in prompt
+    # 4.0 s of voice + the 0.7 s crossfade into the next scene, up to a whole second
+    assert "Duration: 5 seconds" in prompt
     assert "trim the generated" not in prompt
 
 
@@ -497,7 +498,9 @@ def test_safety_net_trims_a_clip_whose_real_duration_exceeds_the_target(
     trim_command = commands[0]
     assert "-t" in trim_command
     duration_index = trim_command.index("-t") + 1
-    assert float(trim_command[duration_index]) == pytest.approx(4.0)
+    assert float(trim_command[duration_index]) == pytest.approx(
+        5.0
+    )  # 4.0 s voice + 0.7 s crossfade, whole second
 
     final_attempt = job.muse_generation_attempts[-1]
     assert final_attempt.downloaded_file is not None
@@ -1309,7 +1312,7 @@ def test_generate_one_trims_to_the_real_voice_length_when_the_scene_field_is_emp
     service.generate_one(job, 1)
 
     assert scene.real_narration_duration_seconds == 4.0
-    assert "Duration: 4 seconds" in provider.submitted_prompts[0]
+    assert "Duration: 5 seconds" in provider.submitted_prompts[0]  # 4.0 + 0.7 crossfade
     assert "trim the generated" not in provider.submitted_prompts[0]
 
 
@@ -1490,7 +1493,7 @@ def test_a_scene_at_or_above_the_floor_is_sized_exactly_as_before(
 
     service.generate_one(job, 1)
 
-    assert "Duration: 4 seconds" in provider.submitted_prompts[0]
+    assert "Duration: 5 seconds" in provider.submitted_prompts[0]  # 4.0 + 0.7 crossfade
     assert "to only" not in provider.submitted_prompts[0]
 
 
@@ -1815,10 +1818,12 @@ def test_a_narration_with_a_fraction_gets_a_clip_rounded_up_not_down(
     entry = service.generate_one(job, 1)
 
     assert entry.status == SceneCompletenessStatus.READY
-    assert "Duration: 8 seconds" in provider.submitted_prompts[0]
+    assert "Duration: 9 seconds" in provider.submitted_prompts[0]
     assert "to only" not in provider.submitted_prompts[0]
     trim = commands[0]
-    assert float(trim[trim.index("-t") + 1]) == pytest.approx(8.0)
+    assert float(trim[trim.index("-t") + 1]) == pytest.approx(
+        9.0
+    )  # 7.38 s voice + 0.7 s crossfade = 8.08
 
 
 def _place_only_bible(asset_id: str, scene_number: int) -> VisualContinuityBible:
@@ -1931,7 +1936,7 @@ def test_a_vertical_project_sends_muse_the_vertical_sentence(tmp_path: Path) -> 
 
     prompt = provider.submitted_prompts[0]
     assert prompt.endswith(MUSE_PORTRAIT_SENTENCE)
-    assert "Duration: 5 seconds" in prompt
+    assert "Duration: 6 seconds" in prompt
 
 
 def test_a_landscape_project_sends_muse_nothing_about_the_shape(tmp_path: Path) -> None:

@@ -101,6 +101,10 @@ from src.services.script_revision_service import ScriptRevisionService
 from src.services.script_selection_edit_service import ScriptSelectionEditService
 from src.services.script_version_service import ScriptVersionService
 from src.services.shot_planning_service import ShotPlanningService
+from src.services.show_cues import (
+    WARNING_PREFIX as SHOW_WARNING_PREFIX,
+)
+from src.services.show_cues import plan_from_show_cues
 from src.services.speaker_identity_service import SpeakerIdentityService
 from src.services.story_angle_evaluation_service import (
     StoryAngleEvaluationService,
@@ -2161,6 +2165,27 @@ class ContentIntelligencePipeline:
             ),
         )
 
+    @staticmethod
+    def _apply_script_show_cues(job: VideoJob) -> None:
+        """Turn the `[SHOW: ...]` visuals written in the imported script into the planned scenes'
+        visuals (the operator's own words, so every later step shows exactly them). A script with
+        none leaves the scene visuals as they were."""
+
+        job.warnings = [
+            warning
+            for warning in job.warnings
+            if not warning.startswith(SHOW_WARNING_PREFIX)
+        ]
+
+        if not job.script_show_cues:
+            return
+
+        plan, warnings = plan_from_show_cues(
+            job.script_show_cues, job.scenes, job.scene_visual_plan
+        )
+        job.scene_visual_plan = plan
+        job.warnings.extend(warnings)
+
     def run_scene_planning(self, job: VideoJob) -> VideoJob:
         """
         Stage 12: break the finished script into genre-aware scenes
@@ -2188,6 +2213,7 @@ class ContentIntelligencePipeline:
             max_scene_seconds=self._max_scene_seconds(job),
         )
         self._detach_replanned_scene_artifacts(job, previous_keys)
+        self._apply_script_show_cues(job)
         # New scene objects start without real lengths: re-read them from a voiceover that still
         # matches (never from one just marked stale).
         sync_real_narration_durations(job)

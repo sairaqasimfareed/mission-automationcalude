@@ -472,3 +472,47 @@ def test_the_buttons_exist_and_are_real_buttons(qapp) -> None:  # type: ignore[n
 
     assert buttons["Remove all visuals"].isEnabled() is False  # nothing to remove yet
     assert "Save and rebuild shots, scene text and prompts" in buttons
+
+
+def test_the_scripts_show_warnings_are_listed_in_the_visuals_panel(qapp) -> None:  # type: ignore[no-untyped-def]
+    from src.services.show_cues import WARNING_PREFIX
+
+    view, studio_job, _errors = _studio_with_scenes(3)
+    studio_job.warnings = [
+        f"{WARNING_PREFIX}scenes 1, 2 share one [SHOW] visual - write one after each sentence.",
+        "an unrelated warning",
+    ]
+
+    texts = _texts(_panel(view, studio_job))
+
+    assert any("scenes 1, 2 share one [SHOW] visual" in t for t in texts)
+    assert not any(t.startswith(WARNING_PREFIX) for t in texts)
+    assert "an unrelated warning" not in texts
+
+
+def test_the_visuals_that_came_from_the_script_fill_editable_boxes(qapp) -> None:  # type: ignore[no-untyped-def]
+    """A [SHOW: ...] visual lands in the scene's box like any other, and the operator can change it."""
+
+    view, studio_job, _errors = _studio_with_scenes(2)
+    studio_job.scene_visual_plan = SceneVisualPlan(
+        visuals=[
+            SceneVisual(
+                scene_number=1,
+                text="From the script.",
+                narration_key=narration_key(studio_job.scenes[0].narration),
+            )
+        ]
+    )
+    _panel(view, studio_job)
+
+    box = view._visual_editors[1]  # noqa: SLF001
+
+    assert box.toPlainText() == "From the script."
+    assert box.isReadOnly() is False
+
+    box.setPlainText("My own wording.")
+    view._handle_save_visuals(False)  # noqa: SLF001
+
+    saved = studio_job.scene_visual_plan.entry_for(1)  # type: ignore[union-attr]
+    assert saved is not None
+    assert saved.text == "My own wording." and saved.hand_edited is True

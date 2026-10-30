@@ -263,8 +263,9 @@ def test_the_content_tab_shows_the_same_scene_as_one_trimmed_clip_on_muse(
     text = _section_text(view, job)
 
     assert "part 1 of" not in text
-    assert "9s" in text
-    assert "Duration: 9 seconds." in text
+    # 9.0 s of voice + the 0.7 s crossfade into the next scene, up to a whole second
+    assert "10s" in text
+    assert "Duration: 10 seconds." in text
     assert "trim the generated" not in text
 
 
@@ -284,7 +285,8 @@ def test_the_content_tab_duration_line_matches_the_chosen_provider(
     )
 
     assert "Duration: 6 seconds." in flow  # Flow rounds up to its 4/6/8 grid
-    assert "Duration: 5 seconds." in muse  # Muse trims to the exact length
+    # Muse trims to a whole second: 5.0 s of voice + the 0.7 s crossfade
+    assert "Duration: 6 seconds." in muse
 
 
 def test_the_content_tab_falls_back_to_the_raw_package_without_the_service(

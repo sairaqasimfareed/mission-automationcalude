@@ -68,6 +68,7 @@ from src.models.script import Script, ScriptStatus
 from src.models.script_intake import ScriptIntakeResult
 from src.models.script_lock import ScriptLock
 from src.models.script_quality_report import ScriptQualityReport
+from src.models.script_show_cue import ScriptShowCue
 from src.models.script_version import ScriptVersionHistory
 from src.models.shot_planning import CinematicShotPlan
 from src.models.sound_design_plan import SoundDesignPlan
@@ -127,6 +128,11 @@ class VideoJob(MissionBaseModel):
     # Emotion tags the operator wrote in the script ([stern] ...), taken out of the script text and kept here
     # (see src/services/delivery_cues.py). Only the voice step puts them back.
     delivery_cues: list[DeliveryCue] = Field(default_factory=list)
+
+    # `[SHOW: ...]` visuals written into the imported script, taken out of its text at import (see
+    # src/services/show_cues.py). When scenes are planned they are matched to scenes and become the
+    # scene visuals.
+    script_show_cues: list[ScriptShowCue] = Field(default_factory=list)
 
     # Character-Oriented Video mode: the project's script is `NAME: line` dialogue spoken on
     # camera by characters (lip-synced by the video provider) instead of narrator voiceover.

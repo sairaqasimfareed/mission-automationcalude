@@ -398,7 +398,7 @@ def test_generate_one_uses_real_narration_duration_when_available() -> None:
     pre-generation word-count guess. Once VoicePipelineStage has set
     Scene.real_narration_duration_seconds from real, measured voice
     audio, the real Google Flow clip request must be sized from that
-    real value instead - confirmed here with a real value (5.5s,
+    real value instead - confirmed here with a real value (4.5s,
     clamps up to 6s) that deliberately differs from a much larger,
     now-irrelevant estimate (12s, which would have clamped to 8s).
     """
@@ -411,7 +411,7 @@ def test_generate_one_uses_real_narration_duration_when_available() -> None:
     )
     service = _service(provider)
     scene = _scene(1, duration=12)
-    scene.real_narration_duration_seconds = 5.5
+    scene.real_narration_duration_seconds = 4.5
     job = _job(scene)
 
     service.generate_one(job, 1)
@@ -2225,7 +2225,7 @@ def test_generate_one_sizes_the_clip_from_the_voice_track_when_the_scene_field_i
     Real-world finding, 2026-10-03: a voiceover generated from the Audio tab
     left Scene.real_narration_duration_seconds empty, so clips were sized from
     the script's estimate. generate_one now fills it from the scene's voice
-    track first - here a 12s estimate for a scene that really runs 5.5s.
+    track first - here a 12s estimate for a scene that really runs 4.5s.
     """
 
     from src.models.audio_timeline import AudioTimeline
@@ -2245,7 +2245,7 @@ def test_generate_one_sizes_the_clip_from_the_voice_track_when_the_scene_field_i
             AudioTrack(
                 track_type=AudioTrackType.VOICEOVER,
                 source_file="voice/1.mp3",
-                duration_seconds=5.5,
+                duration_seconds=4.5,
                 status=AudioTrackStatus.READY,
                 metadata={"scene_number": 1},
             )
@@ -2256,7 +2256,7 @@ def test_generate_one_sizes_the_clip_from_the_voice_track_when_the_scene_field_i
 
     service.generate_one(job, 1)
 
-    assert scene.real_narration_duration_seconds == 5.5
+    assert scene.real_narration_duration_seconds == 4.5
     request = job.flow_generation_attempts[0].request
     assert request.execution_settings.duration_seconds == 6.0
 

@@ -543,8 +543,9 @@ def test_a_muse_project_sizes_a_short_scene_to_its_exact_narration_and_asks_muse
         job=_split_job(VideoProvider.MUSE), scene=_scene_with_narration(6.4)
     )
 
-    assert entry.execution_duration_seconds == 7.0  # 6.4s rounded UP
-    assert "Duration: 7 seconds" in entry.base_prompt_text
+    # 6.4 s of voice + the 0.7 s crossfade into the next scene, rounded UP
+    assert entry.execution_duration_seconds == 8.0
+    assert "Duration: 8 seconds" in entry.base_prompt_text
     assert "trim the generated" not in entry.base_prompt_text
     assert entry.execution_provider_label is not None
     assert "Muse" in entry.execution_provider_label
@@ -573,7 +574,7 @@ def test_a_nine_second_scene_is_one_clip_on_muse_but_split_on_flow() -> None:
     )
 
     assert len(muse_entries) == 1
-    assert muse_entries[0].execution_duration_seconds == 9.0
+    assert muse_entries[0].execution_duration_seconds == 10.0  # 9.0 s + 0.7 s crossfade
     assert len(flow_entries) == 2
 
 
@@ -615,9 +616,13 @@ def test_muse_splits_a_long_scene_evenly_with_exact_lengths_and_trim_instruction
         job=_split_job(VideoProvider.MUSE), scene=_scene_with_narration(14.0)
     )
 
-    assert [entry.execution_duration_seconds for entry in entries] == [7.0, 7.0]
+    assert [entry.execution_duration_seconds for entry in entries] == [
+        7.35,
+        7.35,
+    ]  # 14.0 s + 0.7 s
     assert all(
-        "Duration: 7 seconds" in entry.base_prompt_text
+        "Duration: 8 seconds"
+        in entry.base_prompt_text  # Muse is asked in whole seconds
         and "trim the generated" not in entry.base_prompt_text
         for entry in entries
     )
@@ -632,7 +637,7 @@ def test_a_scene_pinned_to_a_muse_account_uses_muse_rules_in_a_flow_project() ->
         job=_split_job(VideoProvider.GOOGLE_FLOW), scene=scene
     )
 
-    assert entry.execution_duration_seconds == 7.0
+    assert entry.execution_duration_seconds == 8.0  # 6.4 s + 0.7 s, rounded up
     assert "Muse" in (entry.execution_provider_label or "")
 
 

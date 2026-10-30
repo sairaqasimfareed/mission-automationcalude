@@ -14,6 +14,7 @@ from src.services.delivery_cues import extract_delivery_cues
 from src.services.dialogue_script_parser import parse_dialogue_script
 from src.services.llm.labeled_block_parser import extract_labeled_field
 from src.services.llm.llm_service import LLMService
+from src.services.show_cues import extract_show_cues
 from src.services.visual_scene_marker import VisualMarker, parse_visual_marker
 from src.shared.llm.models import LLMProvider
 from src.shared.llm.request import LLMRequest
@@ -443,6 +444,8 @@ class ScriptIntakeService:
     ) -> ScriptIntakeResult:
         # Emotion tags ([stern]) leave the text here: everything below, and everything after the
         # import, reads the clean words; the voice step gets the tags back from job.delivery_cues.
+        # `[SHOW: ...]` visuals leave first, so no emotion tag's anchor can run into one.
+        raw_text, job.script_show_cues = extract_show_cues(raw_text)
         raw_text, job.delivery_cues = extract_delivery_cues(raw_text)
 
         script = self.normalize_text_to_script(

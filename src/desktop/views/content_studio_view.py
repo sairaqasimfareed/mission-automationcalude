@@ -134,6 +134,7 @@ from src.services.scene_visual_writer_service import (
     VisualRange,
     default_range_for,
 )
+from src.services.show_cues import WARNING_PREFIX as SHOW_WARNING_PREFIX
 from src.services.style_line_store import MAX_STYLE_LINE_CHARACTERS, clean_style_line
 from src.services.topic_candidate_generation_service import (
     TopicCandidateGenerationService,
@@ -5144,7 +5145,8 @@ class ContentStudioView(QWidget):
             "[VISUAL 8s] and describe what is shown."
             if job.character_oriented
             else "Paste your script here (separate segments/paragraphs with "
-            "a blank line). For a shot with no narration, write [VISUAL 8s] "
+            "a blank line). To say what a line should show, add [SHOW: ...] "
+            "after it. For a shot with no narration, write [VISUAL 8s] "
             "and describe what is shown..."
         )
         intake_editor.setFixedHeight(120)
@@ -6367,6 +6369,12 @@ class ContentStudioView(QWidget):
         layout.addWidget(
             badge(f"{len(current)} of {len(job.scenes)} scene(s) have a visual")
         )
+
+        for warning in job.warnings:
+            if warning.startswith(SHOW_WARNING_PREFIX):
+                layout.addWidget(
+                    status_label(warning[len(SHOW_WARNING_PREFIX) :], role="warning")
+                )
 
         if stale:
             layout.addWidget(
