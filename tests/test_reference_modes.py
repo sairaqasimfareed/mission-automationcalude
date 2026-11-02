@@ -493,6 +493,31 @@ def test_leaving_the_scenes_field_applies_it_without_pressing_the_button(qapp) -
     assert scenes_of(saved, name) == [2]
 
 
+def test_scenes_typed_while_a_stage_runs_are_applied_when_it_ends(qapp) -> None:  # type: ignore[no-untyped-def]
+    from tests.test_scene_detail import _job as scene_job
+    from tests.test_suggestions import _studio
+
+    view, job, _errors = _studio(scene_job(3))
+    job.visual_continuity_bible = _continuity_bible(
+        reference_asset_ids=[], scene_numbers=[1, 2, 3]
+    )
+    name = job.visual_continuity_bible.identities[0].name
+    set_scenes_of(job, name, [])
+    job.reference_mode = ReferenceMode.MANUAL
+    valid = {1, 2, 3}
+
+    view._stage_labels[job.id] = "picture"  # noqa: SLF001 - a stage is running
+    view._handle_identity_scenes(name, "2-3", valid)  # noqa: SLF001
+    view._stage_labels.pop(job.id)  # noqa: SLF001
+    assert scenes_of(job, name) == []  # not lost, not applied yet
+
+    view._apply_pending_identity_scenes(job.id)  # noqa: SLF001
+
+    saved = view._current_job()  # noqa: SLF001
+    assert saved is not None
+    assert scenes_of(saved, name) == [2, 3]
+
+
 def test_the_clips_tab_shows_every_picture_of_a_scene_not_only_the_first(
     tmp_path: Path,
 ) -> None:

@@ -436,6 +436,9 @@ class ContentStudioView(QWidget):
         self._stage_threads: dict[UUID, tuple[QThread, _StageWorker]] = {}
         self._stage_done_callbacks: dict[UUID, Callable[[], None]] = {}
         self._stage_labels: dict[UUID, str] = {}
+        # Scenes typed for a character or place while a stage was running, applied when it ends
+        # (a second stage is refused, which used to drop the edit and redraw the old numbers).
+        self._pending_identity_scenes: dict[UUID, dict[str, str]] = {}
         # The window-wide working bar's entries for the stages / automation running here.
         self._busy_tokens: dict[UUID, int] = {}
         self._automation_busy_tokens: dict[UUID, int] = {}
@@ -1949,6 +1952,20 @@ class ContentStudioView(QWidget):
 
             if on_done is not None:
                 on_done()
+
+        self._apply_pending_identity_scenes(job_id)
+
+    def _apply_pending_identity_scenes(self, job_id: UUID) -> None:
+        pending = self._pending_identity_scenes.pop(job_id, None)
+        job = self._current_job()
+
+        if not pending or job is None or job.id != job_id:
+            return
+
+        valid_numbers = {scene.scene_number for scene in job.scenes}
+
+        for name, text in pending.items():
+            self._handle_identity_scenes(name, text, valid_numbers)
 
     def _handle_stage_failed(self, message: str) -> None:
         worker = self.sender()
@@ -6017,6 +6034,11 @@ class ContentStudioView(QWidget):
         job = self._current_job()
 
         if job is None:
+            return
+
+        if self._is_busy(job):
+            self._pending_identity_scenes.setdefault(job.id, {})[name] = text
+
             return
 
         try:

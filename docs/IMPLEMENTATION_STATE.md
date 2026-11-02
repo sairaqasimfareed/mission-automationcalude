@@ -1722,3 +1722,7 @@ was replaced by the freshly generated one on every bible rebuild (Regenerate bib
 - Tests: `tests/test_recurring_identity_service.py` (kept; untouched generated identity still replaced).
 - Not changed: scenes that no longer exist after a re-plan are skipped; an operator picture on a SCENE
   (`Scene.extra_reference_asset_ids`) was never affected by this.
+
+Follow-up (same day): scenes typed for a character or place while a stage is running (for example right after an upload) were
+silently dropped and the field redrawn with the old numbers. They are now queued per project and applied when the stage ends
+(`ContentStudioView._pending_identity_scenes`, test in `tests/test_reference_modes.py`).
