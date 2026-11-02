@@ -155,6 +155,57 @@ def _file_stem(name: str) -> str:
     return (cleaned or "identity")[:40]
 
 
+def _keep_operator_edits_of_generated(
+    previous: VisualContinuityBible, rebuilt: VisualContinuityBible
+) -> int:
+    """Re-apply the picture and the scenes the operator set on a GENERATED character or
+    place (References tab). One the new bible no longer has is added back, like a manual
+    one. Returns how many identities were touched."""
+
+    by_name = {identity.name.lower(): identity for identity in rebuilt.identities}
+    by_scene = {entry.scene_number: entry for entry in rebuilt.clip_entries}
+    known_before = {entry.scene_number for entry in previous.clip_entries}
+    touched = 0
+
+    for old in previous.identities:
+        if old.is_manual or not old.operator_edited:
+            continue
+
+        new = by_name.get(old.name.lower())
+
+        if new is None:
+            new = old.model_copy(deep=True)
+            rebuilt.identities.append(new)
+        else:
+            new.reference_asset_ids = list(old.reference_asset_ids)
+            new.operator_edited = True
+
+        touched += 1
+        wanted = {
+            entry.scene_number
+            for entry in previous.clip_entries
+            if old.name in entry.on_screen_entity_names
+        }
+
+        for number, entry in by_scene.items():
+            listed = new.name in entry.entity_names
+            on_screen = new.name in entry.on_screen_entity_names
+
+            if number in wanted:
+                if not listed:
+                    entry.entity_names.append(new.name)
+
+                if not on_screen:
+                    entry.on_screen_entity_names.append(new.name)
+            elif number in known_before:
+                entry.entity_names = [n for n in entry.entity_names if n != new.name]
+                entry.on_screen_entity_names = [
+                    n for n in entry.on_screen_entity_names if n != new.name
+                ]
+
+    return touched
+
+
 def carry_over_manual_identities(
     previous: VisualContinuityBible | None, rebuilt: VisualContinuityBible
 ) -> int:
@@ -171,7 +222,7 @@ def carry_over_manual_identities(
 
     existing = {identity.name.lower() for identity in rebuilt.identities}
     by_scene = {entry.scene_number: entry for entry in rebuilt.clip_entries}
-    carried = 0
+    carried = _keep_operator_edits_of_generated(previous, rebuilt)
 
     for identity in previous.identities:
         if not identity.is_manual or identity.name.lower() in existing:
@@ -363,6 +414,7 @@ class RecurringIdentityService:
             raise ValueError(f"The picture could not be saved: {stored.message}")
 
         identity.reference_asset_ids = [str(stored.asset.id)]
+        identity.operator_edited = True
 
         return ReferenceFillResult(
             True, f"{identity.name} will use the picture you uploaded."

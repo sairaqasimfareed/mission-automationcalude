@@ -1707,3 +1707,18 @@ Upload reference images for any clip (2026-10-29, operator request): every scene
 Prompts tab box shows the real clip length (2026-10-30, live: "history4: Here Be Dragons"): the Clips tab said "planned 5s" but the editable box on the Prompts tab said "Duration: 4 seconds" - the length (and last shot-beat window) the prompt was compiled with before the voice was measured. The request itself was already patched to the real length at submission, so the clip was made at 5 s; only the box (and a hand copy-paste from it) was stale. `VideoProviderRules.align_duration` (the first, length-only part of `finalize_prompt`) is now applied to `EnrichedScenePrompt.editable_text`, so the box states the length the clip really gets, for an automatic prompt and for the operator's own text; `automatic_text` (the stale-edit check) and the saved edit are untouched, and an unchanged box still saves nothing.
 
 Several reference images in one go (2026-10-30, operator request): the Clips tab's per-scene "Upload reference image(s)" button now opens a multi-select file dialog (`QFileDialog.getOpenFileNames`); every chosen PNG/JPG/WebP is added to the scene by `SceneReferenceService.add_uploaded_references`, which skips a file that cannot be used (named in one message, e.g. `fake.png: not a readable picture`) and still adds the rest. Cancelling changes nothing.
+
+## Regenerating the continuity bible keeps the operator's picture and scenes on generated characters (2026-11-02)
+
+Reported from another machine: after uploading a reference image and changing the clip numbers of a character on the
+References tab, the picture and the scene numbers disappeared. Cause: `carry_over_manual_identities` kept only identities
+the operator ADDED by hand (`is_manual`); a generated character or place whose picture or scenes were set by the operator
+was replaced by the freshly generated one on every bible rebuild (Regenerate bible, rebuild for scene visuals).
+
+- `CanonicalEntityIdentity.operator_edited` (default False) is set by `set_scenes_of`, `clear_picture` and
+  `RecurringIdentityService.set_reference_from_file`.
+- `_keep_operator_edits_of_generated` (called by `carry_over_manual_identities`) restores the picture and the exact scenes
+  for such identities, and adds one back that the new bible dropped.
+- Tests: `tests/test_recurring_identity_service.py` (kept; untouched generated identity still replaced).
+- Not changed: scenes that no longer exist after a re-plan are skipped; an operator picture on a SCENE
+  (`Scene.extra_reference_asset_ids`) was never affected by this.

@@ -73,6 +73,10 @@ class CanonicalEntityIdentity(MissionBaseModel):
     # this marks the ones the operator can edit and remove.
     is_manual: bool = False
 
+    # True once the operator uploaded or removed this generated identity's picture, or set the scenes
+    # it is on. A regenerated bible keeps those choices instead of replacing them.
+    operator_edited: bool = False
+
     # Character-Oriented Video: what a person wears and how they sound, repeated word for word
     # in every scene they speak in (the voice comes only from the prompt - Muse has no voice-ID
     # input). Empty = not written. canonical_description is the appearance.

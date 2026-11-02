@@ -486,6 +486,46 @@ def test_a_generated_identity_with_the_same_name_wins_over_the_carried_one(
     ] == ["Generated."]
 
 
+def test_regenerating_keeps_the_picture_and_scenes_set_on_a_generated_identity() -> (
+    None
+):
+    from src.services.reference_picture_service import set_scenes_of
+
+    job = _job()
+    set_scenes_of(job, "Lake Nyos", [2, 4])
+    identity = job.visual_continuity_bible.identities[0]  # type: ignore[union-attr]
+    identity.reference_asset_ids = ["my-upload"]
+    previous = job.visual_continuity_bible
+    assert identity.operator_edited is True
+
+    rebuilt = _job().visual_continuity_bible
+    assert rebuilt is not None
+    rebuilt.entry_for_scene(1).on_screen_entity_names = ["Lake Nyos"]  # type: ignore[union-attr]
+
+    carry_over_manual_identities(previous, rebuilt)
+
+    kept = rebuilt.identities[0]
+    assert kept.reference_asset_ids == ["my-upload"]
+    on_screen = [
+        n
+        for n in range(1, 7)
+        if "Lake Nyos" in rebuilt.entry_for_scene(n).on_screen_entity_names  # type: ignore[union-attr]
+    ]
+    assert on_screen == [2, 4]
+
+
+def test_regenerating_leaves_an_untouched_generated_identity_alone() -> None:
+    job = _job()
+    job.visual_continuity_bible.identities[0].reference_asset_ids = ["auto-frame"]  # type: ignore[union-attr]
+
+    rebuilt = _job().visual_continuity_bible
+    assert rebuilt is not None
+
+    carry_over_manual_identities(job.visual_continuity_bible, rebuilt)
+
+    assert rebuilt.identities[0].reference_asset_ids == []
+
+
 # ------------------------------------------------------------ Content Studio
 
 

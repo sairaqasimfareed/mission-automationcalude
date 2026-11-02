@@ -90,6 +90,10 @@ def set_scenes_of(job: VideoJob, name: str, scene_numbers: list[int]) -> None:
 
     wanted = set(scene_numbers)
 
+    for identity in bible.identities:
+        if identity.name == name:
+            identity.operator_edited = True
+
     for number, entry in by_scene.items():
         listed = name in entry.entity_names
         on_screen = name in entry.on_screen_entity_names
@@ -128,6 +132,7 @@ def clear_picture(job: VideoJob, name: str) -> None:
 
     identity = _identity(job, name)
     identity.reference_asset_ids = []
+    identity.operator_edited = True
 
 
 @dataclass(frozen=True)
