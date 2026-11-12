@@ -185,3 +185,20 @@ def test_saving_leaves_untouched_toggles_at_their_current_value(
     assert preferences.include_voiceover is True
     assert preferences.include_music is False
     assert preferences.include_sound_effects is True
+
+
+def test_the_render_generates_missing_audio_checkbox_is_saved(
+    qapp: QApplication,
+) -> None:
+    job = _job()
+    view = _build_view(job)
+    box = _checkbox_by_text(
+        view, "Render may generate missing music and sound effects (uses credits)"
+    )
+
+    assert box.isChecked() is True  # the old behaviour stays the default
+
+    box.setChecked(False)
+    _save_button(view).click()
+
+    assert job.audio_inclusion_preferences.render_generates_missing_audio is False

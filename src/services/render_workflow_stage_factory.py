@@ -253,8 +253,8 @@ class RenderWorkflowStageFactory:
         VOICE
         -> ASSET_SELECTION
         -> VIDEO_TIMELINE
-        -> BACKGROUND_MUSIC (only when configured)
-        -> SOUND_EFFECTS (only when configured)
+        -> BACKGROUND_MUSIC (only when configured, included and allowed to generate)
+        -> SOUND_EFFECTS (only when configured, included and allowed to generate)
         -> AUDIO_TIMELINE (native clip audio, only when production
            rendering is enabled)
         -> RENDER
@@ -388,7 +388,12 @@ class RenderWorkflowStageFactory:
             timeline_stage,
         ]
 
-        if self._music_generation_service is not None:
+        preferences = audio_inclusion_preferences or AudioInclusionPreferences()
+
+        if (
+            self._music_generation_service is not None
+            and preferences.render_may_generate_music()
+        ):
             stages.append(
                 MusicPipelineStage(
                     generation_service=self._music_generation_service,
@@ -397,7 +402,10 @@ class RenderWorkflowStageFactory:
                 )
             )
 
-        if self._sound_effect_generation_service is not None:
+        if (
+            self._sound_effect_generation_service is not None
+            and preferences.render_may_generate_sound_effects()
+        ):
             stages.append(
                 SoundEffectPipelineStage(
                     generation_service=self._sound_effect_generation_service,

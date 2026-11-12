@@ -1726,3 +1726,17 @@ was replaced by the freshly generated one on every bible rebuild (Regenerate bib
 Follow-up (same day): scenes typed for a character or place while a stage is running (for example right after an upload) were
 silently dropped and the field redrawn with the old numbers. They are now queued per project and applied when the stage ends
 (`ContentStudioView._pending_identity_scenes`, test in `tests/test_reference_modes.py`).
+
+## Render no longer spends audio credits the operator did not ask for (2026-11-12)
+
+Reported: sound effects appeared without pressing Generate. Cause: the render workflow always included the music and
+sound-effect generation steps (any planned cue not yet GENERATED was sent to the provider), and the "Include music /
+sound effects" boxes only filtered the mix, they did not stop the generation.
+
+- `RenderWorkflowStageFactory.build` now leaves out the music step when `include_music` is off and the sound-effect step
+  when `include_sound_effects` is off.
+- New `AudioInclusionPreferences.render_generates_missing_audio` (default True = old behaviour). Off: Render generates no
+  music or sound effects, it mixes only what the Audio tab already generated. Checkbox on the Audio tab "Audio mix" card.
+- The voiceover is deliberately still always generated (scene clip split planning needs the real narration length).
+- Not affected: the Audio tab's own Generate buttons and "Generate all audio".
+- Tests: `tests/test_render_workflow_stage_factory.py`, `tests/test_production_audio_view_audio_inclusion.py`.

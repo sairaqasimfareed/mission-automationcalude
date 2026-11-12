@@ -5,6 +5,7 @@ from typing import cast
 
 import pytest
 
+from src.models.audio_inclusion_preferences import AudioInclusionPreferences
 from src.models.editing_directives import (
     SceneEditingDirectives,
 )
@@ -299,6 +300,54 @@ def test_build_inserts_music_and_sound_effect_stages_when_configured() -> None:
     assert isinstance(stages[3], MusicPipelineStage)
     assert isinstance(stages[4], SoundEffectPipelineStage)
     assert isinstance(stages[5], NativeClipAudioPipelineStage)
+
+
+def _audio_names(preferences: AudioInclusionPreferences) -> list[PipelineStageName]:
+    factory = RenderWorkflowStageFactory(
+        voice_generation_service=_dependency(VoiceGenerationService),
+        voice_timeline_service=_dependency(VoiceTimelineService),
+        asset_workflow_service=_dependency(SceneAssetWorkflowService),
+        genre_timeline_service=_dependency(GenreTimelinePipelineService),
+        music_generation_service=_dependency(MusicGenerationService),
+        sound_effect_generation_service=_dependency(SoundEffectGenerationService),
+    )
+    stages = factory.build(
+        voice_blueprints=[_blueprint()],
+        genre_id="documentary",
+        audio_inclusion_preferences=preferences,
+    )
+
+    return [
+        stage.stage_name
+        for stage in stages
+        if stage.stage_name
+        in (PipelineStageName.BACKGROUND_MUSIC, PipelineStageName.SOUND_EFFECTS)
+    ]
+
+
+def test_a_render_does_not_generate_music_or_sound_effects_left_out_of_the_mix() -> (
+    None
+):
+    assert _audio_names(AudioInclusionPreferences(include_sound_effects=False)) == [
+        PipelineStageName.BACKGROUND_MUSIC
+    ]
+    assert _audio_names(AudioInclusionPreferences(include_music=False)) == [
+        PipelineStageName.SOUND_EFFECTS
+    ]
+
+
+def test_a_render_generates_nothing_when_told_to_use_only_what_exists() -> None:
+    assert (
+        _audio_names(AudioInclusionPreferences(render_generates_missing_audio=False))
+        == []
+    )
+
+
+def test_the_default_still_generates_both() -> None:
+    assert _audio_names(AudioInclusionPreferences()) == [
+        PipelineStageName.BACKGROUND_MUSIC,
+        PipelineStageName.SOUND_EFFECTS,
+    ]
 
 
 def test_build_creates_fresh_stage_instances() -> None:

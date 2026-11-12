@@ -496,10 +496,10 @@ class ProductionAudioView(QWidget):
 
         layout.addWidget(
             small_muted(
-                "Choose which already-generated audio ends up in the "
-                "final render. Turning something off here doesn't "
-                "delete it or stop it from generating - it just leaves "
-                "it out of the mix."
+                "Choose which audio ends up in the final render. Turning "
+                "music or sound effects off leaves them out of the mix and "
+                "stops Render from generating them; nothing already "
+                "generated is deleted. The voiceover is always generated."
             )
         )
 
@@ -525,6 +525,16 @@ class ProductionAudioView(QWidget):
         sound_effects_checkbox.setChecked(preferences.include_sound_effects)
         layout.addWidget(sound_effects_checkbox)
 
+        generate_missing_checkbox = QCheckBox(
+            "Render may generate missing music and sound effects (uses credits)"
+        )
+        generate_missing_checkbox.setChecked(preferences.render_generates_missing_audio)
+        generate_missing_checkbox.setToolTip(
+            "Off: Render only mixes the music and sound effects you already generated "
+            "here, and never spends credits on them by itself."
+        )
+        layout.addWidget(generate_missing_checkbox)
+
         save_button = button("Save audio mix settings", icon_name="check")
         save_button.clicked.connect(
             lambda: self._handle_save_audio_inclusion_preferences(
@@ -532,6 +542,7 @@ class ProductionAudioView(QWidget):
                 voiceover_checkbox=voiceover_checkbox,
                 music_checkbox=music_checkbox,
                 sound_effects_checkbox=sound_effects_checkbox,
+                generate_missing_checkbox=generate_missing_checkbox,
             )
         )
         layout.addWidget(save_button, alignment=_LEFT)
@@ -545,6 +556,7 @@ class ProductionAudioView(QWidget):
         voiceover_checkbox: QCheckBox,
         music_checkbox: QCheckBox,
         sound_effects_checkbox: QCheckBox,
+        generate_missing_checkbox: QCheckBox,
     ) -> None:
         job = self._current_job()
 
@@ -557,6 +569,9 @@ class ProductionAudioView(QWidget):
         preferences.include_voiceover = voiceover_checkbox.isChecked()
         preferences.include_music = music_checkbox.isChecked()
         preferences.include_sound_effects = sound_effects_checkbox.isChecked()
+        preferences.render_generates_missing_audio = (
+            generate_missing_checkbox.isChecked()
+        )
 
         self._on_change()
 
