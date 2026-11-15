@@ -189,6 +189,36 @@ def test_the_length_slider_is_set_to_the_requested_seconds(seconds: int) -> None
         browser.close()
 
 
+# What the real page does (live, 2026-11-15): the slider has no aria-valuenow and the label reads "7 Sec".
+_REAL_LIKE_SLIDER_PAGE = """
+<div><span>Length</span> <span id="shown">3 Sec</span></div>
+<input id="length" type="range" min="3" max="15" step="1" value="3" role="slider">
+<script>
+  const input = document.getElementById('length');
+  input.addEventListener('input', () => {
+    document.getElementById('shown').textContent = input.value + ' Sec';
+  });
+</script>
+"""
+
+
+@requires_chromium
+def test_the_slider_is_read_back_from_its_label_when_it_has_no_aria_value() -> None:
+    from playwright.sync_api import sync_playwright
+
+    adapter = _adapter_without_browser()
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content(_REAL_LIKE_SLIDER_PAGE)
+
+        adapter._set_length_slider(page, 7)  # noqa: SLF001
+
+        assert page.locator("#shown").text_content() == "7 Sec"
+        browser.close()
+
+
 @requires_chromium
 @pytest.mark.parametrize("seconds", [2, 16, 0])
 def test_a_length_outside_3_to_15_is_refused(seconds: int) -> None:

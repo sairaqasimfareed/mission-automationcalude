@@ -1756,6 +1756,9 @@ sound effects" boxes only filtered the mix, they did not stop the generation.
   "Length" slider (`RealUIAdapter._set_length_slider`: Home + one arrow per second, then a native range value; every attempt is
   read back and a length that did not take raises instead of submitting a different one). Offered in the project's Video
   provider list and the account model list. Confirmed by the account owner: reference images are accepted at every length; 720p costs 3 credits a second.
-  STILL UNVERIFIED on the live product: the slider's real DOM (the keyboard path is the expected one).
+  VERIFIED LIVE 2026-11-15 (no credits spent, nothing submitted): the app's own settings code chose
+  Omni 1.2 Flash and 7 s on a real project; the keyboard path moved the slider, the popover read "Length 7 Sec" / 21 credits.
+  The real slider has role=slider but NO aria-valuenow, and its label is spelled "7 Sec" - so the label (matched ignoring case)
+  is the read-back that counts.
 - Scroll diagnostic: every scroll restore logs `Scroll restore ended: wanted=... now=...` to mission.log.
 - Tests: `tests/test_flow_omni_12.py`, `tests/test_flow_browser_worker.py`, `tests/test_google_flow_real_adapter.py`.
