@@ -284,3 +284,91 @@ def test_submit_with_recovery_raises_on_timeout_and_unblocks_future_calls() -> N
     assert result == "fresh thread works"
 
     worker.shutdown()
+
+
+# --- the operator's own Chrome (same binary "Open Login" signs in with) ---
+
+
+class _FakeChromium:
+    def __init__(self, fail_with: Exception | None = None) -> None:
+        self.calls: list[dict[str, object]] = []
+        self._fail_with = fail_with
+
+    def launch_persistent_context(self, **kwargs: object) -> _RecordingContext:
+        self.calls.append(kwargs)
+
+        if self._fail_with is not None and kwargs.get("executable_path"):
+            raise self._fail_with
+
+        return _RecordingContext()
+
+
+class _FakePlaywright:
+    def __init__(self, chromium: _FakeChromium) -> None:
+        self.chromium = chromium
+
+    def stop(self) -> None:
+        pass
+
+
+def _worker_with(
+    chromium: _FakeChromium, chrome: str | None, tmp_path: Path
+) -> tuple[FlowBrowserWorker, Path]:
+    worker = FlowBrowserWorker(chrome_executable_finder=lambda: chrome)
+    worker._playwright = _FakePlaywright(chromium)  # type: ignore[assignment]  # noqa: SLF001
+
+    return worker, tmp_path / "profile"
+
+
+def test_the_operators_chrome_is_launched_when_one_is_found(tmp_path: Path) -> None:
+    chromium = _FakeChromium()
+    worker, profile = _worker_with(chromium, r"C:\Chrome\chrome.exe", tmp_path)
+
+    worker.open_persistent_context("p", profile).result(timeout=10)
+
+    assert [c["executable_path"] for c in chromium.calls] == [r"C:\Chrome\chrome.exe"]
+    worker.shutdown()
+
+
+def test_the_bundled_chromium_is_used_when_no_chrome_is_found(tmp_path: Path) -> None:
+    chromium = _FakeChromium()
+    worker, profile = _worker_with(chromium, None, tmp_path)
+
+    worker.open_persistent_context("p", profile).result(timeout=10)
+
+    assert [c["executable_path"] for c in chromium.calls] == [None]
+    worker.shutdown()
+
+
+def test_a_chrome_that_cannot_start_falls_back_to_the_bundled_chromium(
+    tmp_path: Path,
+) -> None:
+    from playwright.sync_api import Error as PlaywrightError
+
+    chromium = _FakeChromium(fail_with=PlaywrightError("chrome.exe could not start"))
+    worker, profile = _worker_with(chromium, r"C:\Chrome\chrome.exe", tmp_path)
+
+    worker.open_persistent_context("p", profile).result(timeout=10)
+
+    assert [c["executable_path"] for c in chromium.calls] == [
+        r"C:\Chrome\chrome.exe",
+        None,
+    ]
+    worker.shutdown()
+
+
+def test_a_profile_already_open_elsewhere_is_reported_not_retried(
+    tmp_path: Path,
+) -> None:
+    from playwright.sync_api import Error as PlaywrightError
+
+    chromium = _FakeChromium(
+        fail_with=PlaywrightError("Opening in existing browser session.")
+    )
+    worker, profile = _worker_with(chromium, r"C:\Chrome\chrome.exe", tmp_path)
+
+    with pytest.raises(PlaywrightError, match="existing browser session"):
+        worker.open_persistent_context("p", profile).result(timeout=10)
+
+    assert len(chromium.calls) == 1
+    worker.shutdown()

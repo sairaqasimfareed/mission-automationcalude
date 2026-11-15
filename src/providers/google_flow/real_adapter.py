@@ -22,7 +22,13 @@ from src.providers.external_ui_generation_provider import (
     ExternalUIGenerationProvider,
     ExternalUIOperation,
 )
-from src.providers.google_flow.locators import GoogleFlowRealAccessibleNames
+from src.providers.google_flow.locators import (
+    OMNI_12_MAX_SECONDS,
+    OMNI_12_MIN_SECONDS,
+    SLIDER_LENGTH_MODEL_FAMILIES,
+    GoogleFlowRealAccessibleNames,
+    model_option_name_pattern,
+)
 
 # Matches GoogleFlowUIAdapter's own local-storage convention
 # (src/providers/google_flow/adapter.py's DEFAULT_FLOW_DOWNLOAD_ROOT) -
@@ -1098,8 +1104,10 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
             # correct and necessary here specifically because of that
             # - a substring match would ambiguously match both real
             # options whenever "Veo 3.1 - Lite" itself is requested.
+            # The name is matched as a pattern, not exactly: a model Flow is about to retire carries a
+            # red "Leaving 5 Dec" note that is part of its accessible name (see model_option_name_pattern).
             option = page.get_by_role(
-                "menuitem", name=settings.model_family, exact=True
+                "menuitem", name=model_option_name_pattern(settings.model_family)
             )
 
             if option.count() == 0:
@@ -1114,8 +1122,11 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
             self._click_radio(page, settings.resolution, dimension="resolution")
 
         if settings.duration_seconds:
-            duration_name = f"{int(settings.duration_seconds)}s"
-            self._click_radio(page, duration_name, dimension="duration_seconds")
+            if settings.model_family in SLIDER_LENGTH_MODEL_FAMILIES:
+                self._set_length_slider(page, int(settings.duration_seconds))
+            else:
+                duration_name = f"{int(settings.duration_seconds)}s"
+                self._click_radio(page, duration_name, dimension="duration_seconds")
 
         if settings.aspect_ratio:
             self._click_radio(page, settings.aspect_ratio, dimension="aspect_ratio")
@@ -1212,6 +1223,74 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
             return None
 
         return topmost
+
+    def _set_length_slider(self, page: Page, seconds: int) -> None:
+        """Set the "Length" slider of a model that has one (Omni 1.2 Flash: 3 to 15 s).
+
+        Tried in turn: the keyboard (Home, then one arrow press per second), then a native range input's
+        own value. Each attempt is read back from the slider and from the "N sec" label beside it, and a
+        length that did not take raises instead of submitting a different one - a clip made at the wrong
+        length costs credits and cannot be undone."""
+
+        if not OMNI_12_MIN_SECONDS <= seconds <= OMNI_12_MAX_SECONDS:
+            raise _FlowSettingsUnavailableError(
+                f"requested duration_seconds '{seconds}' is outside the {OMNI_12_MIN_SECONDS} to "
+                f"{OMNI_12_MAX_SECONDS} seconds the Length slider offers."
+            )
+
+        slider = page.get_by_role("slider")
+
+        if slider.count() == 0:
+            slider = page.locator("input[type=range]")
+
+        if slider.count() == 0:
+            raise _FlowSettingsUnavailableError(
+                "requested duration_seconds could not be set: Flow shows no Length slider for this model."
+            )
+
+        slider = slider.first
+        slider.focus(timeout=self._action_timeout_ms)
+        page.keyboard.press("Home")
+
+        for _ in range(seconds - OMNI_12_MIN_SECONDS):
+            page.keyboard.press("ArrowRight")
+
+        if self._length_reads(page, slider, seconds):
+            return
+
+        try:
+            slider.evaluate(
+                """(element, value) => {
+                    element.value = String(value);
+                    element.dispatchEvent(new Event('input', {bubbles: true}));
+                    element.dispatchEvent(new Event('change', {bubbles: true}));
+                }""",
+                seconds,
+            )
+        except PlaywrightError:
+            pass
+
+        if not self._length_reads(page, slider, seconds):
+            raise _FlowSettingsUnavailableError(
+                f"requested duration_seconds '{seconds}' could not be set on Flow's Length slider "
+                "(it did not read back as that length)."
+            )
+
+    @staticmethod
+    def _length_reads(page: Page, slider: Locator, seconds: int) -> bool:
+        """True when the slider (or the "N sec" label beside it) shows exactly `seconds`."""
+
+        page.wait_for_timeout(200)
+
+        try:
+            if slider.get_attribute("aria-valuenow", timeout=1000) == str(seconds):
+                return True
+        except PlaywrightError:
+            pass
+
+        label = re.compile(rf"^\s*{seconds}\s*sec(?:onds?)?\s*$", re.IGNORECASE)
+
+        return page.get_by_text(label).count() > 0
 
     def _click_radio(self, page: Page, name: str, *, dimension: str) -> None:
         radio = page.get_by_role("radio", name=name)

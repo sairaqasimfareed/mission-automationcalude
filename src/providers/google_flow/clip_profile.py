@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 from src.models.video_provider import VideoProvider
 from src.providers.google_flow.locators import (
+    OMNI_12_DURATIONS_SECONDS,
+    OMNI_12_MODEL_FAMILY,
     OMNI_FLASH_DURATIONS_SECONDS,
     OMNI_FLASH_MODEL_FAMILY,
     VERIFIED_DURATIONS_SECONDS,
@@ -58,9 +60,19 @@ OMNI = FlowClipProfile(
     references_need_max_duration=False,
     model_family=OMNI_FLASH_MODEL_FAMILY,
 )
+# "Omni 1.2 Flash": a Length slider, 3 to 15 s in one-second steps. Whether it accepts reference images at
+# every length is not confirmed yet; it is treated like Omni 1.1 (it does) until a live run says otherwise.
+OMNI_12 = FlowClipProfile(
+    durations=OMNI_12_DURATIONS_SECONDS,
+    references_need_max_duration=False,
+    model_family=OMNI_12_MODEL_FAMILY,
+)
 
 
 def flow_clip_profile_for(provider: VideoProvider) -> FlowClipProfile:
     """The Flow clip rules for a project's provider (Muse has none: it is not a Flow provider)."""
+
+    if provider == VideoProvider.GOOGLE_FLOW_OMNI_12:
+        return OMNI_12
 
     return OMNI if provider == VideoProvider.GOOGLE_FLOW_OMNI else STANDARD

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -378,8 +379,16 @@ class _FakePage:
         return self.closed
 
     def get_by_role(
-        self, role: str, name: str | None = None, exact: bool = False
+        self, role: str, name: str | re.Pattern[str] | None = None, exact: bool = False
     ) -> _FakeLocator:
+        if isinstance(name, re.Pattern):
+            # Real Playwright accepts a pattern for an accessible name.
+            for (registered_role, registered_name), locator in self._by_role.items():
+                if registered_role == role and name.search(registered_name):
+                    return locator
+
+            return _MISSING
+
         return self._by_role.get((role, name or ""), _MISSING)
 
     def locator(self, selector: str) -> _FakeLocator:

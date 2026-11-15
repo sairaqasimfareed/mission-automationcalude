@@ -1740,3 +1740,22 @@ sound effects" boxes only filtered the mix, they did not stop the generation.
 - The voiceover is deliberately still always generated (scene clip split planning needs the real narration length).
 - Not affected: the Audio tab's own Generate buttons and "Generate all audio".
 - Tests: `tests/test_render_workflow_stage_factory.py`, `tests/test_production_audio_view_audio_inclusion.py`.
+
+## Flow: the operator's own Chrome, the "Leaving 5 Dec" note and the "Omni 1.2 Flash" model (2026-11-15)
+
+- **Same browser for sign-in and automation.** "Open Login" signs in with the operator's installed Chrome, but Check
+  Connection and generation used Playwright's bundled Chromium. A profile written by a newer Chrome (157) opened by an older
+  Chromium (151) started logged out ("not authenticated"). `FlowBrowserWorker(chrome_executable_finder=...)` now launches
+  the installed Chrome (`find_real_chrome_executable`) for both Flow and Muse; no Chrome found, or a Chrome that cannot start,
+  falls back to the bundled Chromium; a profile already open elsewhere is reported, not retried. Tests keep the bundled one.
+- **"Leaving 5 Dec".** Flow shows a red note under a model it is retiring; it is part of the row's accessible name, so the
+  exact-name lookup found no "Omni 1.1 Flash" and every generation failed with FLOW_SETTINGS_UNAVAILABLE.
+  `locators.model_option_name_pattern` allows that one trailing note and nothing else ("Veo 3.1 - Lite" still does not match
+  "[Lower Priority]").
+- **Omni 1.2 Flash** (`VideoProvider.GOOGLE_FLOW_OMNI_12`, `clip_profile.OMNI_12`): whole-second clips 3-15 s, set with a
+  "Length" slider (`RealUIAdapter._set_length_slider`: Home + one arrow per second, then a native range value; every attempt is
+  read back and a length that did not take raises instead of submitting a different one). Offered in the project's Video
+  provider list and the account model list. UNVERIFIED on the live product: the slider's real DOM (the keyboard path is the
+  expected one) and whether the model accepts reference images at every length (treated as it does, like Omni 1.1).
+- Scroll diagnostic: every scroll restore logs `Scroll restore ended: wanted=... now=...` to mission.log.
+- Tests: `tests/test_flow_omni_12.py`, `tests/test_flow_browser_worker.py`, `tests/test_google_flow_real_adapter.py`.

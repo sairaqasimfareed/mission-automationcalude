@@ -13,6 +13,7 @@ from playwright.sync_api import (
     Playwright,
     sync_playwright,
 )
+from playwright.sync_api import Error as PlaywrightError
 
 from src.browser.chromium_bootstrap import ensure_chromium_and_retry
 
@@ -56,6 +57,12 @@ class FlowOperationTimedOut(TimeoutError):
 # loop the standard library already provides.
 
 
+def _profile_is_in_use(error: Exception) -> bool:
+    text = str(error).lower()
+
+    return "existing browser session" in text or "already in use" in text
+
+
 class FlowBrowserWorker:
     """
     Owns Google Flow's real Playwright browser contexts on one
@@ -70,7 +77,15 @@ class FlowBrowserWorker:
     should ever construct a Playwright object of its own.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self, chrome_executable_finder: Callable[[], str | None] | None = None
+    ) -> None:
+        # Finds the operator's own installed Chrome. When given and it finds one, every window this
+        # worker opens runs THAT Chrome - the same binary "Open Login" signs in with - instead of
+        # Playwright's bundled Chromium. Two different browser versions on one profile folder cannot
+        # share a session: Chromium 151 opened a profile Chrome 157 had just signed in and started
+        # logged out (2026-11-15). None keeps the bundled Chromium (what the tests use).
+        self._chrome_executable_finder = chrome_executable_finder
         self._executor = ThreadPoolExecutor(
             max_workers=1,
             thread_name_prefix="google-flow-browser",
@@ -262,23 +277,42 @@ class FlowBrowserWorker:
         # real "playwright install chromium" once and retries
         # transparently, rather than surfacing a raw Playwright error
         # the operator can't act on.
-        if headless:
-            context = ensure_chromium_and_retry(
-                lambda: playwright.chromium.launch_persistent_context(
+        def launch(executable_path: str | None) -> BrowserContext:
+            if headless:
+                return playwright.chromium.launch_persistent_context(
                     user_data_dir=str(profile_directory),
                     headless=True,
                     viewport={"width": 1280, "height": 720},
+                    executable_path=executable_path,
                 )
+
+            return playwright.chromium.launch_persistent_context(
+                user_data_dir=str(profile_directory),
+                headless=False,
+                no_viewport=True,
+                args=["--start-maximized"],
+                executable_path=executable_path,
             )
+
+        real_chrome = (
+            self._chrome_executable_finder()
+            if self._chrome_executable_finder is not None
+            else None
+        )
+
+        if real_chrome is None:
+            context = ensure_chromium_and_retry(lambda: launch(None))
         else:
-            context = ensure_chromium_and_retry(
-                lambda: playwright.chromium.launch_persistent_context(
-                    user_data_dir=str(profile_directory),
-                    headless=False,
-                    no_viewport=True,
-                    args=["--start-maximized"],
-                )
-            )
+            try:
+                context = launch(real_chrome)
+            except PlaywrightError as error:
+                # The profile being open elsewhere would fail the same way with any browser, so only
+                # a Chrome that could not start at all falls back to the bundled Chromium.
+                if _profile_is_in_use(error):
+                    raise
+
+                context = ensure_chromium_and_retry(lambda: launch(None))
+
         self._contexts[profile_id] = context
 
         return context

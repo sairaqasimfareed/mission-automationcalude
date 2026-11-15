@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from pydantic import BaseModel
 
 # GF-4/section 15, "Settings mapping": "Keep the mapping between
@@ -50,6 +52,7 @@ VERIFIED_FLOW_BASE_URL = "https://flow.google.com"
 # strings - tracked as the next step, not yet built.
 
 VERIFIED_MODEL_FAMILIES: tuple[str, ...] = (
+    "Omni 1.2 Flash",
     "Omni 1.1 Flash",
     "Veo 3.1 - Lite",
     "Veo 3.1 - Fast",
@@ -89,6 +92,34 @@ VERIFIED_DURATIONS_SECONDS: tuple[int, ...] = (4, 6, 8)
 # unlike the older model above, which refuses them below 8s. 4s costs 7 credits, 6s costs 10.
 OMNI_FLASH_MODEL_FAMILY = "Omni 1.1 Flash"
 OMNI_FLASH_DURATIONS_SECONDS: tuple[int, ...] = (4, 6, 8, 10)
+
+
+# Seen live by the account owner, 2026-11-15: "Omni 1.2 Flash" has no duration radios. Its length is a
+# slider named "Length" (shown as "3 sec") that runs from 3 to 15 seconds, one second per step. Everything
+# else in its settings popover is the same as the other models.
+OMNI_12_MODEL_FAMILY = "Omni 1.2 Flash"
+OMNI_12_MIN_SECONDS = 3
+OMNI_12_MAX_SECONDS = 15
+OMNI_12_DURATIONS_SECONDS: tuple[int, ...] = tuple(
+    range(OMNI_12_MIN_SECONDS, OMNI_12_MAX_SECONDS + 1)
+)
+
+# Models whose length is chosen with the "Length" slider instead of 4s/6s/8s radios.
+SLIDER_LENGTH_MODEL_FAMILIES: frozenset[str] = frozenset({OMNI_12_MODEL_FAMILY})
+
+
+def model_option_name_pattern(model_family: str) -> re.Pattern[str]:
+    """The accessible name of a model's row in Flow's model list.
+
+    Flow adds a red note under a model that is about to be retired ("Leaving 5 Dec", 2026-11-15), and
+    that note becomes part of the row's accessible name - so "Omni 1.1 Flash" is really read as
+    "Omni 1.1 Flash Leaving 5 Dec", and an exact name match found no such model and stopped every
+    generation. Only that one note is allowed after the name: "Veo 3.1 - Lite" must still not match
+    "Veo 3.1 - Lite [Lower Priority]", which is a different model."""
+
+    return re.compile(
+        rf"^\s*{re.escape(model_family)}(?:\s+Leaving\b.*)?\s*$", re.DOTALL
+    )
 
 
 def clamp_to_durations(requested_seconds: float, durations: tuple[int, ...]) -> int:

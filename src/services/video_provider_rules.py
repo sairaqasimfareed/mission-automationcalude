@@ -113,6 +113,9 @@ class VideoProviderRules:
         if self.provider == VideoProvider.MUSE:
             return "Muse"
 
+        if self.provider == VideoProvider.GOOGLE_FLOW_OMNI_12:
+            return "Google Flow (Omni 1.2)"
+
         return (
             "Google Flow (Omni)"
             if self.provider == VideoProvider.GOOGLE_FLOW_OMNI
@@ -133,6 +136,9 @@ class VideoProviderRules:
 
         if self.provider == VideoProvider.MUSE:
             return f"Muse - {MUSE_CLIP_DURATION_SECONDS:.0f}s clips, trimmed to length"
+
+        if self.provider == VideoProvider.GOOGLE_FLOW_OMNI_12:
+            return "Google Flow Omni 1.2 Flash - 3 to 15s clips (Length slider), references at any length"
 
         if self.provider == VideoProvider.GOOGLE_FLOW_OMNI:
             return "Google Flow Omni 1.1 Flash - up to 10s clips (4/6/8/10s), references at any length"

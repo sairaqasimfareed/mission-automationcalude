@@ -19,9 +19,21 @@ class VideoProvider(str, Enum):
     # Google Flow on an account whose "Omni 1.1 Flash" model makes 4/6/8/10 s clips and accepts reference
     # images at every length. Same browser automation and accounts as GOOGLE_FLOW; only the clip rules differ.
     GOOGLE_FLOW_OMNI = "google_flow_omni"
+    # Google Flow on the "Omni 1.2 Flash" model: any whole-second clip from 3 to 15 s, chosen with a
+    # "Length" slider. Same browser automation and accounts; only the clip rules and the length control differ.
+    GOOGLE_FLOW_OMNI_12 = "google_flow_omni_12"
 
     @property
     def is_flow(self) -> bool:
         """Generated through Google Flow's browser automation (either clip profile)."""
 
-        return self in (VideoProvider.GOOGLE_FLOW, VideoProvider.GOOGLE_FLOW_OMNI)
+        return self != VideoProvider.MUSE
+
+    @property
+    def is_omni(self) -> bool:
+        """An Omni model project (its own clip grid and model, references at any length)."""
+
+        return self in (
+            VideoProvider.GOOGLE_FLOW_OMNI,
+            VideoProvider.GOOGLE_FLOW_OMNI_12,
+        )

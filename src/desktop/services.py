@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from src.browser.flow_browser_worker import FlowBrowserWorker
+from src.browser.manual_signin_bootstrap import find_real_chrome_executable
 from src.config.settings import settings as default_settings
 from src.desktop.job_store import JsonJobStore
 from src.desktop.theme_preference_store import ThemePreferenceStore
@@ -823,7 +824,7 @@ def get_google_flow_browser_worker() -> FlowBrowserWorker:
     actually holds a given profile's persistent Chromium context.
     """
 
-    return FlowBrowserWorker()
+    return FlowBrowserWorker(chrome_executable_finder=find_real_chrome_executable)
 
 
 @lru_cache
@@ -1021,7 +1022,7 @@ def get_muse_browser_worker() -> FlowBrowserWorker:
     real browser sessions that have no reason to coordinate.
     """
 
-    return FlowBrowserWorker()
+    return FlowBrowserWorker(chrome_executable_finder=find_real_chrome_executable)
 
 
 @lru_cache

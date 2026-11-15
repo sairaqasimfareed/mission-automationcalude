@@ -26,7 +26,6 @@ from src.models.script_selection_edit import SelectionEditRequest
 from src.models.story_blueprint import StoryBeatType, StoryBlueprint
 from src.models.suggestions import IdentitySuggestion, SuggestionStatus
 from src.models.video_job import VideoJob
-from src.models.video_provider import VideoProvider
 from src.models.visual_continuity import (
     CanonicalEntityType,
     VisualContinuityValidationResult,
@@ -2028,7 +2027,7 @@ class ContentIntelligencePipeline:
     def _max_scene_seconds(job: VideoJob) -> float:
         """The longest one scene is planned for: Flow's 8 s unless the project uses the Omni model."""
 
-        if job.video_provider == VideoProvider.GOOGLE_FLOW_OMNI:
+        if job.video_provider.is_omni:
             longest = flow_clip_profile_for(job.video_provider).max_seconds
         else:
             longest = 8.0
