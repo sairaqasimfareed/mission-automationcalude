@@ -1755,7 +1755,7 @@ sound effects" boxes only filtered the mix, they did not stop the generation.
 - **Omni 1.2 Flash** (`VideoProvider.GOOGLE_FLOW_OMNI_12`, `clip_profile.OMNI_12`): whole-second clips 3-15 s, set with a
   "Length" slider (`RealUIAdapter._set_length_slider`: Home + one arrow per second, then a native range value; every attempt is
   read back and a length that did not take raises instead of submitting a different one). Offered in the project's Video
-  provider list and the account model list. UNVERIFIED on the live product: the slider's real DOM (the keyboard path is the
-  expected one) and whether the model accepts reference images at every length (treated as it does, like Omni 1.1).
+  provider list and the account model list. Confirmed by the account owner: reference images are accepted at every length; 720p costs 3 credits a second.
+  STILL UNVERIFIED on the live product: the slider's real DOM (the keyboard path is the expected one).
 - Scroll diagnostic: every scroll restore logs `Scroll restore ended: wanted=... now=...` to mission.log.
 - Tests: `tests/test_flow_omni_12.py`, `tests/test_flow_browser_worker.py`, `tests/test_google_flow_real_adapter.py`.

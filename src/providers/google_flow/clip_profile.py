@@ -60,8 +60,8 @@ OMNI = FlowClipProfile(
     references_need_max_duration=False,
     model_family=OMNI_FLASH_MODEL_FAMILY,
 )
-# "Omni 1.2 Flash": a Length slider, 3 to 15 s in one-second steps. Whether it accepts reference images at
-# every length is not confirmed yet; it is treated like Omni 1.1 (it does) until a live run says otherwise.
+# "Omni 1.2 Flash": a Length slider, 3 to 15 s in one-second steps. It accepts reference images at every length
+# (confirmed by the account owner, 2026-11-15); 720p costs 3 credits a second (3 s = 9, 7 s = 21).
 OMNI_12 = FlowClipProfile(
     durations=OMNI_12_DURATIONS_SECONDS,
     references_need_max_duration=False,
