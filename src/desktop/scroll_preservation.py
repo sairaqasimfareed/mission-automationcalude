@@ -20,6 +20,7 @@ already learned the hard way in Content Studio:
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -35,6 +36,8 @@ from PySide6.QtWidgets import QScrollArea
 # the wait after the position is reached is short, and the operator's own scrolling
 # (the bar's actionTriggered, which setValue never emits) ends the restore at once so it
 # is never fought.
+logger = logging.getLogger(__name__)
+
 _QUIET_MILLISECONDS = 200
 _MAX_SETTLE_MILLISECONDS = 20000
 
@@ -122,6 +125,20 @@ class ScrollKeeper:
 
             if finished:
                 apply()
+
+            # One line per restore, so a "the tab jumped to the top" report can be checked against
+            # what the keeper wanted and what the bar really held when it stopped.
+            try:
+                logger.info(
+                    "Scroll restore ended: wanted=%s now=%s max=%s finished=%s by_operator=%s",
+                    value,
+                    scroll_bar.value(),
+                    scroll_bar.maximum(),
+                    finished,
+                    by_operator,
+                )
+            except RuntimeError:
+                pass  # the tab was closed: its scroll bar is gone
 
             cancelled = True
             quiet_timer.stop()
