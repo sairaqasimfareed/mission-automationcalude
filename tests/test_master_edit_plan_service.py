@@ -558,6 +558,17 @@ assert any(
     for warning in (duration_mismatch_plan.warnings)
 )
 
+# The render-readiness error says by how much, and which track runs past the picture.
+try:
+    service.validate_render_ready(duration_mismatch_plan, refresh_first=False)
+except ValueError as error:
+    overrun_message = str(error)
+else:
+    raise AssertionError("An audio overrun should block rendering.")
+
+assert "audio 20.0s, video 15.0s, tolerance 0.5s" in overrun_message
+assert "voiceover of scene 1, from 0.0s to 20.0s" in overrun_message
+
 
 # --------------------------------------------------
 # Tolerance permits a small audio overrun

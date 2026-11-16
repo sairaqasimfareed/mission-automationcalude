@@ -317,7 +317,8 @@ class MasterEditPlanService:
                 "duration beyond the configured tolerance "
                 f"(audio {plan.audio_duration_seconds:.1f}s, "
                 f"video {plan.video_duration_seconds:.1f}s, "
-                f"tolerance {plan.duration_tolerance_seconds:.1f}s)."
+                f"tolerance {plan.duration_tolerance_seconds:.1f}s). "
+                f"{MasterEditPlanService._latest_ending_track(plan)}"
             )
 
         if not plan.ready_for_render:
@@ -327,6 +328,26 @@ class MasterEditPlanService:
             )
 
         return failures
+
+    @staticmethod
+    def _latest_ending_track(plan: MasterEditPlan) -> str:
+        """Name the audio track that ends last - the one that runs past the picture."""
+
+        if not plan.audio_timeline.tracks:
+            return ""
+
+        track = max(
+            plan.audio_timeline.tracks,
+            key=lambda item: item.start_time_seconds + item.duration_seconds,
+        )
+        scene = track.metadata.get("scene_number")
+        where = f" of scene {scene}" if isinstance(scene, int) else ""
+
+        return (
+            f"The track ending last is {track.track_type.value}{where}, "
+            f"from {track.start_time_seconds:.1f}s to "
+            f"{track.start_time_seconds + track.duration_seconds:.1f}s."
+        )
 
     @staticmethod
     def _build_warnings(
