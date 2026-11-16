@@ -945,6 +945,39 @@ def test_retry_scene_after_auth_resumes_and_continues_to_ready(
     assert provider.check_profile_health_calls == ["flow.primary"]
 
 
+def test_retry_after_auth_drops_an_attempt_of_a_removed_account_and_starts_fresh(
+    tmp_path: Path,
+) -> None:
+    provider = _ScriptedProvider(
+        observe_sequence=[
+            GoogleFlowGenerationState.GENERATING,
+            GoogleFlowGenerationState.READY_TO_DOWNLOAD,
+        ],
+        auth_required_first=True,
+    )
+    real_file = tmp_path / "scene.mp4"
+    real_file.write_bytes(b"fake but present video bytes")
+    provider.downloaded_file = str(real_file)
+    service = _service(provider)
+    job = _job(_scene(1))
+
+    service.generate_one(job, 1)
+    assert job.flow_generation_attempts[0].state == (
+        GoogleFlowGenerationState.AUTH_REQUIRED
+    )
+
+    def removed_account(profile_id: str) -> bool:
+        raise KeyError(f"Provider profile is not registered: {profile_id}")
+
+    provider.check_profile_health = removed_account  # type: ignore[method-assign]
+
+    entry = service.retry_scene_after_auth(job, 1)
+
+    assert job.flow_generation_attempts[0].state == GoogleFlowGenerationState.FAILED
+    assert len(provider.submitted_prompts) == 2  # a fresh attempt, not a resume
+    assert entry.status == SceneCompletenessStatus.READY
+
+
 def test_retry_scene_after_auth_raises_when_scene_has_no_stuck_attempt() -> None:
     provider = _ScriptedProvider(observe_sequence=[])
     service = _service(provider)

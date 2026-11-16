@@ -449,7 +449,14 @@ class SceneVideoGenerationService:
                 f"Scene {scene_number} has no attempt waiting on authentication."
             )
 
-        self._orchestrator.resume_after_auth(job, stuck_attempt)
+        try:
+            self._orchestrator.resume_after_auth(job, stuck_attempt)
+        except KeyError:
+            # The attempt belongs to an account that has since been removed or renamed, so it can
+            # never be resumed. An attempt at AUTH_REQUIRED never reached the credit-sensitive
+            # SUBMITTING step (see resume_after_auth), so dropping it loses nothing: it is marked
+            # FAILED and generate_one() starts a fresh attempt on a registered account.
+            self._orchestrator.abandon_attempt(job, stuck_attempt)
 
         return self.generate_one(job, scene_number)
 

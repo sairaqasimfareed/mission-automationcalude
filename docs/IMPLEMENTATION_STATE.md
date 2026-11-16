@@ -1762,3 +1762,7 @@ sound effects" boxes only filtered the mix, they did not stop the generation.
   is the read-back that counts.
 - Scroll diagnostic: every scroll restore logs `Scroll restore ended: wanted=... now=...` to mission.log.
 - Tests: `tests/test_flow_omni_12.py`, `tests/test_flow_browser_worker.py`, `tests/test_google_flow_real_adapter.py`.
+
+## Retry after login on an attempt of a removed account (2026-11-16)
+
+A scene whose Flow attempt sat at AUTH_REQUIRED under an account that was later removed (e.g. `saira`) could never be retried: "Retry after login" failed with "Provider profile is not registered". `SceneVideoGenerationService.retry_scene_after_auth` now catches that, marks the never-started attempt FAILED (safe: AUTH_REQUIRED never reached SUBMITTING) and starts a fresh attempt on a registered account. Tested in `tests/test_scene_video_generation_service.py`. Open: the Muse service's own retry has the same shape and was not changed.
