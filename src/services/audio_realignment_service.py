@@ -183,7 +183,45 @@ def realign_audio_to_scene_timings(
                 if span > 0:
                     moved += _move(track, start=start, duration=span)
 
+    moved += _trim_effects_and_music_to_video_end(
+        audio_timeline, video_end=max(end for _, end in real.values())
+    )
+
     return moved
+
+
+# The shortest an effect is left with when it has to be cut back at the end of the picture.
+_MINIMUM_CUT_BACK_SECONDS = 0.1
+
+
+def _trim_effects_and_music_to_video_end(
+    audio_timeline: AudioTimeline, *, video_end: float
+) -> int:
+    """Cut a sound effect or music track that would play past the end of the picture.
+
+    Real-world finding, 2026-11-16 (another machine): a 14 s effect for the last scene, started 52 s in,
+    ended at 66.2 s on a 61.7 s video, and Render refused to start ("audio exceeds video"). The mixer
+    already cuts every track to its declared length, so shortening the declared length is all it takes.
+    Voice is never touched: a voice that runs past the picture is a real problem the check should report.
+    """
+
+    trimmed = 0
+
+    for track in audio_timeline.tracks:
+        if track.track_type == AudioTrackType.VOICEOVER:
+            continue
+
+        if track.start_time_seconds + track.duration_seconds <= video_end + 1e-6:
+            continue
+
+        # The start stays where it is; only the length is cut. An effect that begins at the very end is
+        # left a sliver (well inside the render's tolerance) rather than moved.
+        track.duration_seconds = max(
+            _MINIMUM_CUT_BACK_SECONDS, video_end - track.start_time_seconds
+        )
+        trimmed += 1
+
+    return trimmed
 
 
 def _voice_starts_with_lead_in(

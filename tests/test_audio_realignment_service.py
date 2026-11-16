@@ -583,3 +583,27 @@ class TestVoiceLeadIn:
 
         assert self._realign(timeline, 0.4) == 0
         assert self._starts(timeline) == first
+
+
+def test_an_effect_that_would_play_past_the_end_of_the_picture_is_cut_back() -> None:
+    # Live, 2026-11-16: a 14 s effect started 52.2 s in on a 61.7 s video and blocked the render.
+    voice = _track(AudioTrackType.VOICEOVER, 0.0, 3.0, scene_number=1, basis=BASIS_REAL)
+    effect = _track(
+        AudioTrackType.SOUND_EFFECT, 52.2, 14.0, scene_number=15, basis=BASIS_REAL
+    )
+    music = _track(AudioTrackType.BACKGROUND_MUSIC, 0.0, 90.0, basis=BASIS_REAL)
+    inside = _track(AudioTrackType.SOUND_EFFECT, 10.0, 2.0, basis=BASIS_REAL)
+    timeline = AudioTimeline(tracks=[voice, effect, music, inside])
+
+    realign_audio_to_scene_timings(
+        timeline,
+        video_timeline=_video((1, 0, 8), (2, 8, 12)),
+        scene_timings=_timings((1, 0.0, 30.0), (2, 30.0, 61.7)),
+    )
+
+    assert effect.start_time_seconds + effect.duration_seconds == pytest.approx(61.7)
+    assert effect.start_time_seconds == pytest.approx(52.2)
+    assert music.start_time_seconds + music.duration_seconds == pytest.approx(61.7)
+    assert inside.duration_seconds == 2.0
+    assert voice.duration_seconds == 3.0
+    assert timeline.calculate_duration() <= 61.7 + 1e-6
