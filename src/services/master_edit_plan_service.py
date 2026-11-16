@@ -314,7 +314,10 @@ class MasterEditPlanService:
         if not plan.duration_compatible:
             failures.append(
                 "The audio timeline exceeds the video "
-                "duration beyond the configured tolerance."
+                "duration beyond the configured tolerance "
+                f"(audio {plan.audio_duration_seconds:.1f}s, "
+                f"video {plan.video_duration_seconds:.1f}s, "
+                f"tolerance {plan.duration_tolerance_seconds:.1f}s)."
             )
 
         if not plan.ready_for_render:
