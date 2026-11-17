@@ -26,6 +26,7 @@ from src.models.visual_continuity import (
     CanonicalEntityType,
 )
 from src.services.frame_extraction_service import FrameExtractionService
+from src.services.identity_use import bible_in_use
 from src.services.media_technical_validation_service import (
     MediaTechnicalValidationService,
 )
@@ -425,7 +426,7 @@ class ClipAttachmentVerificationService:
 
             return
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is None:
             return

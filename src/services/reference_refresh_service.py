@@ -12,6 +12,7 @@ from src.models.video_clip import VideoClip
 from src.models.video_job import VideoJob
 from src.models.visual_continuity import CanonicalEntityIdentity, CanonicalEntityType
 from src.services.asset_storage_service import AssetStorageService
+from src.services.identity_use import bible_in_use
 from src.services.reference_frame_selection_service import (
     ReferenceFrameSelection,
     ReferenceKind,
@@ -135,7 +136,7 @@ class ReferenceRefreshService:
         if not self._selection.is_available():
             return ReferenceRefreshReport(available=False)
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is None:
             return ReferenceRefreshReport()

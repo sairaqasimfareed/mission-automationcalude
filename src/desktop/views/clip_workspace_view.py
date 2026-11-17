@@ -75,6 +75,7 @@ from src.services.clip_color_matching_service import (
 from src.services.google_flow_generation_orchestrator_service import (
     GoogleFlowAttemptCreditSensitiveError,
 )
+from src.services.identity_use import bible_in_use
 from src.services.muse_generation_orchestrator_service import (
     MuseAttemptCreditSensitiveError,
 )
@@ -591,7 +592,7 @@ class ClipWorkspaceView(QWidget):
         check_button.setEnabled(not checking and job.id not in self._generating_job_ids)
         check_button.clicked.connect(self._handle_check_clips)
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
         has_identities = bible is not None and bool(bible.identities)
         refreshing = job.id in self._refreshing_job_ids
         refresh_button = button(

@@ -52,6 +52,7 @@ from src.services.google_flow_generation_ledger_service import (
 from src.services.google_flow_generation_orchestrator_service import (
     GoogleFlowGenerationOrchestratorService,
 )
+from src.services.identity_use import bible_in_use
 from src.services.narration_duration_sync_service import (
     sync_real_narration_durations,
 )
@@ -801,7 +802,7 @@ class SceneVideoGenerationService:
         return self._cinematic_prompt_compilation_service.compile_sub_clip_prompts(
             scene=scene,
             shot_plan=job.cinematic_shot_plan,
-            visual_continuity_bible=job.visual_continuity_bible,
+            visual_continuity_bible=bible_in_use(job) or job.visual_continuity_bible,
             production_semantic_brief=job.production_semantic_brief,
             script_lock_hash=job.script_lock.script_content_hash,
             sub_clip_durations=durations,
@@ -1454,7 +1455,7 @@ class SceneVideoGenerationService:
         ):
             return
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is None:
             return
@@ -1617,7 +1618,7 @@ class SceneVideoGenerationService:
             else []
         )
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is None:
             return picked

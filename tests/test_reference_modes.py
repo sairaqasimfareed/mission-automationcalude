@@ -813,3 +813,56 @@ def test_an_incomplete_scene_list_is_left_alone_until_enter(qapp) -> None:  # ty
         time.sleep(0.05)
 
     assert scenes_of(view._current_job(), name) == []  # noqa: SLF001
+
+
+# ------------------------------------------------------------------ the None mode screens (2026-11-17)
+
+
+def test_none_mode_shows_a_note_and_no_characters_or_places(qapp) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QComboBox, QPushButton, QVBoxLayout, QWidget
+
+    from tests.test_scene_detail import _job as scene_job
+    from tests.test_suggestions import _studio, _texts
+
+    view, job, _errors = _studio(scene_job(3))
+    job.visual_continuity_bible = _continuity_bible(
+        reference_asset_ids=[], scene_numbers=[1]
+    )
+    job.reference_mode = ReferenceMode.NONE
+    holder = QWidget()
+    view._render_references_panel(QVBoxLayout(holder), job)  # noqa: SLF001
+    buttons = [b.text() for b in holder.findChildren(QPushButton)]
+    combo = holder.findChildren(QComboBox)[0]
+
+    assert [combo.itemData(i) for i in range(combo.count())] == [
+        ReferenceMode.AUTO,
+        ReferenceMode.MANUAL,
+        ReferenceMode.NONE,
+    ]
+    assert combo.currentData() == ReferenceMode.NONE
+    assert any(
+        "this project does not use characters and places" in t for t in _texts(holder)
+    )
+    # no list, no add form, no upload slots: nothing of the feature is shown
+    assert "Upload picture" not in buttons and "Apply scenes" not in buttons
+
+
+def test_switching_to_none_is_saved_and_the_compiled_prompts_are_rebuilt(qapp) -> None:  # type: ignore[no-untyped-def]
+    from tests.test_scene_detail import _job as scene_job
+    from tests.test_suggestions import _studio
+
+    view, job, _errors = _studio(scene_job(3))
+    rebuilt: list[bool] = []
+    view._recompile_prompts_if_present = lambda target: rebuilt.append(True)  # type: ignore[method-assign]  # noqa: SLF001
+
+    view._handle_reference_mode_changed(ReferenceMode.NONE)  # noqa: SLF001
+    saved = view._current_job()  # noqa: SLF001
+
+    assert saved is not None and saved.reference_mode == ReferenceMode.NONE
+    assert rebuilt == [True]
+
+    # between Automatic and Manual nothing in a prompt changes, so nothing is rebuilt
+    view._handle_reference_mode_changed(ReferenceMode.MANUAL)  # noqa: SLF001
+    view._handle_reference_mode_changed(ReferenceMode.AUTO)  # noqa: SLF001
+
+    assert rebuilt == [True, True]  # NONE -> MANUAL rebuilt again, MANUAL -> AUTO not

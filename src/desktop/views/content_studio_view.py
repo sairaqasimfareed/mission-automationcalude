@@ -1706,6 +1706,26 @@ class ContentStudioView(QWidget):
         self._content_mode_select = content_mode_select
         form.addRow("Content mode", content_mode_select)
 
+        # Characters and places: Automatic / Manual / None. The same setting as the combo on the
+        # Characters and Places tab (job.reference_mode); None stops their descriptions going into prompts
+        # and their pictures being attached, for a project that uploads a picture to each clip by hand.
+        reference_mode_select = QComboBox()
+        reference_mode_select.addItem(
+            "Automatic - the app picks reference frames from generated clips",
+            ReferenceMode.AUTO,
+        )
+        reference_mode_select.addItem(
+            "Manual - only pictures you upload to characters and places",
+            ReferenceMode.MANUAL,
+        )
+        reference_mode_select.addItem(
+            "None - characters and places are not used", ReferenceMode.NONE
+        )
+        reference_mode_select.setCurrentIndex(
+            max(reference_mode_select.findData(job.reference_mode), 0)
+        )
+        form.addRow("Characters and places", reference_mode_select)
+
         language_input = QLineEdit(job.language)
         form.addRow("Language", language_input)
 
@@ -1717,6 +1737,7 @@ class ContentStudioView(QWidget):
         save_button = button("Save settings", variant="primary", icon_name="check")
         save_button.clicked.connect(
             lambda: self._handle_save_settings(
+                reference_mode_select=reference_mode_select,
                 genre_select=genre_select,
                 duration_seconds_input=duration_seconds_input,
                 platform_select=platform_select,
@@ -5832,6 +5853,9 @@ class ContentStudioView(QWidget):
         mode_select.addItem(
             "Manual - only pictures you upload are used", ReferenceMode.MANUAL
         )
+        mode_select.addItem(
+            "None - characters and places are not used", ReferenceMode.NONE
+        )
         mode_select.setCurrentIndex(max(mode_select.findData(job.reference_mode), 0))
         mode_select.currentIndexChanged.connect(
             lambda _index: self._handle_reference_mode_changed(
@@ -5841,6 +5865,18 @@ class ContentStudioView(QWidget):
         self._reference_mode_select = mode_select
         mode_row.addWidget(mode_select, 1)
         layout.addLayout(mode_row)
+
+        if job.reference_mode == ReferenceMode.NONE:
+            layout.addWidget(
+                small_muted(
+                    "None: this project does not use characters and places. No description of one goes "
+                    "into a prompt and no picture of one is attached - only the pictures you upload to "
+                    "each clip (Clips tab) are sent. Nothing is deleted: choose Automatic or Manual to "
+                    "bring them back."
+                )
+            )
+
+            return False
 
         bible = job.visual_continuity_bible
 
@@ -6010,12 +6046,37 @@ class ContentStudioView(QWidget):
 
         pipeline = self._content_intelligence_pipeline
         self._reference_message = ""
+        previous = job.reference_mode
+
+        def apply(target: VideoJob) -> VideoJob:
+            pipeline.set_reference_mode(target, mode)
+            self._recompile_if_identities_toggled(target, previous, mode)
+
+            return target
+
         self._run_stage(
             job,
-            lambda target: pipeline.set_reference_mode(target, mode),
+            apply,
             label="saving the reference mode",
             failure="Could not save the reference mode",
         )
+
+    def _recompile_if_identities_toggled(
+        self, job: VideoJob, before: ReferenceMode, after: ReferenceMode
+    ) -> None:
+        """Going to or from None changes what every prompt says (the characters' and places' descriptions
+        appear or disappear), so the compiled prompts are rebuilt. Deterministic - no Claude call. The scene
+        descriptions notice the change on their own (they are stale when a scene's on-screen list changes)
+        and are rewritten by "Write detailed scene text"."""
+
+        if ReferenceMode.NONE not in (before, after) or before == after:
+            return
+
+        try:
+            self._recompile_prompts_if_present(job)
+        except RuntimeError:
+            # nothing to compile yet (no shot plan or bible): the new mode is read when it is
+            pass
 
     def _apply_complete_scenes(
         self, name: str, text: str, previous: str, valid_numbers: set[int]
@@ -7815,6 +7876,7 @@ class ContentStudioView(QWidget):
         music_mode_select: QComboBox | None = None,
         pace_select: QComboBox | None = None,
         video_shape_select: QComboBox | None = None,
+        reference_mode_select: QComboBox | None = None,
     ) -> None:
         job = self._current_job()
 
@@ -7822,6 +7884,7 @@ class ContentStudioView(QWidget):
             return
 
         new_genre_id = genre_select.currentText()
+        previous_reference_mode = job.reference_mode
 
         try:
             # MRA-PRE-1 (authority audit) finding: changing genre here
@@ -7865,11 +7928,14 @@ class ContentStudioView(QWidget):
             job.script_origin = ScriptOrigin(content_mode_select.currentData())
             job.language = language_input.text()
             job.target_country = target_country_input.text()
+            if reference_mode_select is not None:
+                job.reference_mode = ReferenceMode(reference_mode_select.currentData())
         except ValueError as error:
             self._record_error(
                 job,
                 f"Could not save project settings: {error}",
                 on_retry=lambda: self._handle_save_settings(
+                    reference_mode_select=reference_mode_select,
                     genre_select=genre_select,
                     duration_seconds_input=duration_seconds_input,
                     platform_select=platform_select,
@@ -7890,6 +7956,9 @@ class ContentStudioView(QWidget):
 
             return
 
+        self._recompile_if_identities_toggled(
+            job, previous_reference_mode, job.reference_mode
+        )
         self._on_change()
         notify_success(
             f"Project settings saved - the video is now {job.aspect_ratio.value}. Clips already "

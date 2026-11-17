@@ -41,6 +41,7 @@ from src.services.dialogue_prompt import (
     with_reference_picture_sentence,
 )
 from src.services.frame_extraction_service import FrameExtractionService
+from src.services.identity_use import bible_in_use
 from src.services.muse_generation_ledger_service import MuseGenerationLedgerService
 from src.services.muse_generation_orchestrator_service import (
     MuseGenerationOrchestratorService,
@@ -498,7 +499,7 @@ class MuseSceneVideoGenerationService:
         return self._cinematic_prompt_compilation_service.compile_sub_clip_prompts(
             scene=scene,
             shot_plan=job.cinematic_shot_plan,
-            visual_continuity_bible=job.visual_continuity_bible,
+            visual_continuity_bible=bible_in_use(job) or job.visual_continuity_bible,
             production_semantic_brief=job.production_semantic_brief,
             script_lock_hash=job.script_lock.script_content_hash,
             sub_clip_durations=durations,
@@ -1308,7 +1309,7 @@ class MuseSceneVideoGenerationService:
         ):
             return
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is None:
             return
@@ -1476,7 +1477,7 @@ class MuseSceneVideoGenerationService:
             else []
         )
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is None:
             return picked

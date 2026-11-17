@@ -4086,3 +4086,61 @@ def test_clip_materialization_shows_budget_when_configured(
         job
     )
     assert status.has_budget_cap is True
+
+
+def test_project_settings_offer_none_manual_and_automatic_for_characters_and_places(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtWidgets import QComboBox
+
+    from src.models.reference_mode import ReferenceMode
+
+    job_store = InMemoryJobStore()
+    job = _job()
+    job.reference_mode = ReferenceMode.MANUAL
+    job_store.add(job)
+    view = _view(job_store)
+    view.set_job(job.id)
+    view.refresh(job)
+
+    combo = next(
+        c
+        for c in view.findChildren(QComboBox)
+        if c.findData(ReferenceMode.NONE) >= 0 and c.findData(ReferenceMode.AUTO) >= 0
+    )
+
+    assert [combo.itemData(i) for i in range(combo.count())] == [
+        ReferenceMode.AUTO,
+        ReferenceMode.MANUAL,
+        ReferenceMode.NONE,
+    ]
+    assert combo.currentData() == ReferenceMode.MANUAL
+
+
+def test_saving_project_settings_with_none_chosen_stores_the_mode(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtWidgets import QComboBox
+
+    from src.models.reference_mode import ReferenceMode
+
+    job_store = InMemoryJobStore()
+    job = _job()
+    job_store.add(job)
+    view = _view(job_store)
+    view.set_job(job.id)
+    view.refresh(job)
+    assert job.reference_mode == ReferenceMode.AUTO
+
+    reference_mode_select = QComboBox()
+    reference_mode_select.addItem("Automatic", ReferenceMode.AUTO)
+    reference_mode_select.addItem("Manual", ReferenceMode.MANUAL)
+    reference_mode_select.addItem("None", ReferenceMode.NONE)
+    reference_mode_select.setCurrentIndex(2)
+
+    view._handle_save_settings(  # noqa: SLF001
+        reference_mode_select=reference_mode_select,
+        **_settings_widgets(genre_id="genre.mystery"),  # type: ignore[arg-type]
+    )
+
+    assert job.reference_mode == ReferenceMode.NONE

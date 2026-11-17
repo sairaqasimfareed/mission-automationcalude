@@ -27,6 +27,7 @@ from src.models.scene_detail import (
 from src.models.shot_planning import TemporalActionBeat
 from src.models.video_job import VideoJob
 from src.services.genre_visual_mood import visual_direction
+from src.services.identity_use import bible_in_use
 from src.services.llm.labeled_block_parser import extract_labeled_field, split_blocks
 from src.services.llm.llm_service import LLMService
 from src.services.scene_detail_source import scene_detail_source_hash
@@ -83,7 +84,7 @@ class SceneDetailService:
     @staticmethod
     def source_hash(job: VideoJob, scene: Scene) -> str:
         plan = job.cinematic_shot_plan
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         return scene_detail_source_hash(
             scene=scene,
@@ -96,7 +97,7 @@ class SceneDetailService:
     @staticmethod
     def _is_graphic(job: VideoJob, scene: Scene) -> bool:
         plan = job.cinematic_shot_plan
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         return renders_as_graphic(
             scene=scene,
@@ -348,7 +349,7 @@ class SceneDetailService:
     @staticmethod
     def _build_prompt(job: VideoJob, scenes: list[Scene]) -> str:
         plan = job.cinematic_shot_plan
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
         brief = job.production_semantic_brief
         look = job.project_look.as_prompt_sentence() if job.project_look else ""
         direction = visual_direction(job.genre_id, job.style_brief)

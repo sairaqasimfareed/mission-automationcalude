@@ -58,6 +58,7 @@ from src.services.hook_evaluation_service import (
 from src.services.hook_generation_service import HookGenerationService
 from src.services.identity_detail_service import IdentityDetailService
 from src.services.identity_suggestion_service import IdentitySuggestionService
+from src.services.identity_use import bible_in_use
 from src.services.information_reveal_planning_service import (
     InformationRevealPlanningService,
 )
@@ -1901,7 +1902,7 @@ class ContentIntelligencePipeline:
         job.cinematic_prompt_package = self.cinematic_prompt_compilation_service.compile(
             scenes=job.scenes,
             shot_plan=job.cinematic_shot_plan,
-            visual_continuity_bible=job.visual_continuity_bible,
+            visual_continuity_bible=bible_in_use(job) or job.visual_continuity_bible,
             production_semantic_brief=job.production_semantic_brief,
             script_lock_hash=job.script_lock.script_content_hash,
             # Real generation only ever goes through Google Flow

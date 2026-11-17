@@ -24,9 +24,9 @@ _BRIEF_CHARACTERS_IN_IMAGE_PROMPT = 1500
 
 
 def automatic_references_enabled(job: VideoJob) -> bool:
-    """False in manual mode: the app takes no reference frame by itself."""
+    """True only in Automatic mode: in Manual and None mode the app takes no reference frame by itself."""
 
-    return job.reference_mode != ReferenceMode.MANUAL
+    return job.reference_mode == ReferenceMode.AUTO
 
 
 def is_operator_picture(asset: IndexedAsset) -> bool:

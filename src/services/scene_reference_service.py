@@ -27,6 +27,7 @@ from src.models.video_job import VideoJob
 from src.models.visual_continuity import CanonicalEntityIdentity
 from src.services.asset_storage_service import AssetStorageService
 from src.services.clip_attachment_verification_service import references_sent
+from src.services.identity_use import bible_in_use
 from src.services.recurring_identity_service import (
     ReferenceCandidate,
     ReferenceFillResult,
@@ -110,7 +111,7 @@ def _picture_will_attach(job: VideoJob, identity: CanonicalEntityIdentity) -> bo
 
 
 def _normalised_location(job: VideoJob, scene_number: int) -> str | None:
-    bible = job.visual_continuity_bible
+    bible = bible_in_use(job)
 
     if bible is None:
         return None
@@ -273,7 +274,7 @@ class SceneReferenceService:
         picture was set."""
 
         scene = self._scene(job, scene_number)
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if (
             bible is None
@@ -594,7 +595,7 @@ class SceneReferenceService:
 
     def _automatic_status(self, job: VideoJob, scene: Scene) -> SceneReferenceStatus:
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
         entry = bible.entry_for_scene(scene.scene_number) if bible is not None else None
         plan = job.cinematic_shot_plan
         shot = plan.shot_for_scene(scene.scene_number) if plan is not None else None
@@ -731,7 +732,7 @@ class SceneReferenceService:
         # The pictures the operator uploaded for characters / places in this scene go with the picked one.
         extra_names: list[str] = []
         extra_paths: list[str] = []
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is not None:
             on_screen = effective_on_screen_names(bible, scene)
