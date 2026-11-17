@@ -116,7 +116,7 @@ class ProjectStyleSheetService:
                 "You only state what the script supports and never invent a country, "
                 "year or place it does not give."
             ),
-            prompt_version="project_style_sheet_prompt_v1.2.0",
+            prompt_version="project_style_sheet_prompt_v1.3.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "ProjectStyleSheetService",
@@ -260,7 +260,15 @@ class ProjectStyleSheetService:
                     "names; no hex codes, and no on-screen graphics, labels, frames, "
                     "captions or circles",
                 ),
-                ("CAMERA", "lens and camera language that serves the genre treatment"),
+                (
+                    "CAMERA",
+                    "lens and camera language that serves the genre treatment. The camera "
+                    "MOVES: never describe the whole video as static, slow or deliberate. "
+                    "When the style brief gives different movement to different kinds of "
+                    "scene, keep that contrast in a few words (for example 'travels through "
+                    "depth in reconstructions, sharp sweeps on evidence, slow drift only "
+                    "for mystery') instead of averaging it into one speed",
+                ),
                 ("SOUND", "the ambient sound under the scenes, no music"),
             )
         )
@@ -281,7 +289,9 @@ class ProjectStyleSheetService:
             "repeated in every clip, so it must be true of EVERY scene: name no "
             "person, object or event that belongs to only some scenes, and describe "
             "nothing that changes during the video (no 'turns cooler', 'then', "
-            "'dims toward the close'). The mood of single scenes is not yours to write."
+            "'dims toward the close'). The one exception is CAMERA, which may name "
+            "how the movement differs between kinds of scene. The mood of single "
+            "scenes is not yours to write."
         )
 
     @staticmethod

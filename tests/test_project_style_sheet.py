@@ -385,3 +385,19 @@ def test_the_prompt_asks_for_values_true_of_every_scene_not_one_scenes_mood() ->
     assert "nothing that changes during the video" in prompt
     assert "LIGHTING: <the one base light every scene shares>" in prompt
     assert "not what lies in it or what happens there" in prompt
+
+
+def test_the_camera_line_keeps_movement_contrast_instead_of_averaging_it_to_slow() -> (
+    None
+):
+    # Live, 2026-11-17 (Richard 3): a style brief with three movement languages was squeezed into "one slow,
+    # deliberate move" because every value had to be true of every scene, and every clip then moved little.
+    service, llm = _service("NONE")
+
+    service.draft(_cameroon_job())
+
+    prompt = llm.requests[0].prompt
+    assert "never describe the whole video as static, slow or deliberate" in prompt
+    assert "keep that contrast in a few words" in prompt
+    assert "The one exception is CAMERA" in prompt
+    assert llm.requests[0].prompt_version == "project_style_sheet_prompt_v1.3.0"
