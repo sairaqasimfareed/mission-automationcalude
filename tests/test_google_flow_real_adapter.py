@@ -1900,3 +1900,49 @@ def test_the_renamed_flow_buttons_are_recognised() -> None:
     assert not done.search("Reuse prompt")
     assert download.search("Download") and download.search("Download batch")
     assert not download.search("Download all")
+
+
+def test_submit_recovers_when_the_cached_page_raises_a_closed_target_error() -> None:
+    # Live, 2026-11-17: after the Flow window was closed, every next submit failed after 0.0 s with
+    # TargetClosedError and left a dead attempt behind. Muse had this recovery since 2026-09-29.
+    first_page = _authenticated_page(raise_on_goto=True)
+    second_page = _authenticated_page()
+    worker = _SequentialFakeWorker([first_page, second_page])
+    adapter = GoogleFlowRealUIAdapter(
+        worker=worker,  # type: ignore[arg-type]
+        base_url="https://flow.google.com/project/test-project",
+        profile_directory_resolver=lambda profile_id: Path("unused") / profile_id,
+    )
+    request = _request()
+
+    result = adapter.submit(request, _attempt(request))
+
+    assert result.state == GoogleFlowGenerationState.GENERATING
+    assert worker.open_call_count == 2
+    assert worker.evict_call_count == 1
+    assert second_page.url_history == ["https://flow.google.com/project/test-project"]
+
+
+def test_submit_does_not_retry_forever_when_the_fresh_page_also_fails() -> None:
+    worker = _SequentialFakeWorker(
+        [
+            _authenticated_page(raise_on_goto=True),
+            _authenticated_page(raise_on_goto=True),
+        ]
+    )
+    adapter = GoogleFlowRealUIAdapter(
+        worker=worker,  # type: ignore[arg-type]
+        base_url="https://flow.google.com/project/test-project",
+        profile_directory_resolver=lambda profile_id: Path("unused") / profile_id,
+    )
+    request = _request()
+
+    try:
+        adapter.submit(request, _attempt(request))
+    except PlaywrightError:
+        pass
+    else:
+        raise AssertionError("A second consecutive failure must still surface.")
+
+    assert worker.open_call_count == 2
+    assert worker.evict_call_count == 1

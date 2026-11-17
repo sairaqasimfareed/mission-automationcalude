@@ -311,20 +311,7 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
             # recovers transparently with a genuinely fresh browser
             # process instead of surfacing a raw Playwright error the
             # operator can't act on.
-            try:
-                page = self._get_or_open_page(profile_id)
-                page.goto(
-                    self._base_url_resolver(profile_id),
-                    timeout=self._navigation_timeout_ms,
-                )
-            except PlaywrightError:
-                self._pages.pop(profile_id, None)
-                self._worker.evict_context_from_worker_thread(profile_id)
-                page = self._get_or_open_page(profile_id)
-                page.goto(
-                    self._base_url_resolver(profile_id),
-                    timeout=self._navigation_timeout_ms,
-                )
+            page = self._open_and_navigate(profile_id)
 
             # Real-world finding, 2026-09-11: goto() only waits for the
             # 'load' event, not for this real, client-rendered Angular
@@ -440,11 +427,7 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
         self.ensure_supported(ExternalUIOperation.SUBMIT)
 
         def _run() -> GoogleFlowGenerationAttempt:
-            page = self._get_or_open_page(attempt.profile_id)
-            page.goto(
-                self._base_url_resolver(attempt.profile_id),
-                timeout=self._navigation_timeout_ms,
-            )
+            page = self._open_and_navigate(attempt.profile_id)
             # Real-world finding, 2026-09-12: the exact same race
             # check_profile_health() was already fixed for (goto()
             # only waits for 'load', not for this client-rendered
@@ -1476,6 +1459,34 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
                 "UI_CHANGED: the following expected real Flow controls "
                 f"could not be found: {', '.join(missing)}."
             )
+
+    def _open_and_navigate(self, profile_id: str) -> Page:
+        """Open (or reuse) this profile's page and navigate it to the base URL, recovering ONCE from a
+        stale or closed reference.
+
+        Live, 2026-11-17: after the operator closed the Flow window (or Chrome ended it), every next submit
+        failed after 0.0 s with TargetClosedError and left a dead attempt behind, one retry at a time -
+        `is_closed()` is a client-side flag that lags behind the real browser. Muse got this recovery on
+        2026-09-29 (`MuseRealUIAdapter._open_and_navigate`); Flow only had it inside Check Connection. Now
+        submit and Check Connection share it: both the adapter's page cache and the worker's context cache
+        are forced out, and a genuinely fresh browser is opened."""
+
+        try:
+            page = self._get_or_open_page(profile_id)
+            page.goto(
+                self._base_url_resolver(profile_id),
+                timeout=self._navigation_timeout_ms,
+            )
+        except PlaywrightError:
+            self._pages.pop(profile_id, None)
+            self._worker.evict_context_from_worker_thread(profile_id)
+            page = self._get_or_open_page(profile_id)
+            page.goto(
+                self._base_url_resolver(profile_id),
+                timeout=self._navigation_timeout_ms,
+            )
+
+        return page
 
     def _get_or_open_page(self, profile_id: str) -> Page:
         """
