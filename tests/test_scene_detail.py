@@ -747,13 +747,13 @@ def test_the_prompt_asks_for_who_does_what_first_and_light_and_camera_last() -> 
     prompt = SceneDetailService._build_prompt(job, job.scenes[:1])  # noqa: SLF001
 
     assert "WHO or WHAT is in the shot" in prompt
-    assert "WHAT THEY DO and HOW" in prompt
+    assert "what the subject DOES in the first window and HOW" in prompt
     assert "in the order it happens" in prompt
-    assert "at most TWO short sentences, the light, the camera and the sound" in prompt
+    assert "at most TWO short sentences: the light, the camera and the sound" in prompt
     assert "The narration's own subject must be visible" in prompt
-    assert prompt.index("WHAT THEY DO") < prompt.index(
-        "the light, the camera and the sound"
-    )
+    # (2026-11-17: the form is now SETTING, one BEAT line per planned beat, CLOSING)
+    assert prompt.index("BEAT 1:") < prompt.index("CLOSING:")
+    assert prompt.index("SETTING:") < prompt.index("BEAT 1:")
     # the old atmosphere-first wording is gone
     assert "foreground, middle and background" not in prompt
 
@@ -818,4 +818,168 @@ def test_the_prompt_demands_one_visible_action_not_only_ambient_motion() -> None
     assert "start pose and a different end pose" in prompt
     assert "Never write that the frame freezes" in prompt
     assert "how the framing ENDS" in prompt
-    assert llm.requests[0].prompt_version == "scene_detail_prompt_v1.7.0"
+    assert llm.requests[0].prompt_version == "scene_detail_prompt_v1.8.0"
+
+
+# ------------------------------------------- the description split across the beats (2026-11-17)
+
+
+_SETTING = (
+    "In a candlelit chamber of the Tower of London, in 1483, Richard, a lean man in a dark cap "
+    "and heavy robe, stands at a long table with a plain crown on a cushion beside his hand"
+)
+_BEAT_1 = "the camera pushes in over the table until his shoulders fill the frame"
+_BEAT_2 = "he lifts the crown from the cushion and turns it slowly in both hands"
+_CLOSING = (
+    "Sepia low-key light with a flickering candle pool, shot at eye level on 50mm"
+)
+
+
+def _job_with_beats() -> VideoJob:
+    from src.models.shot_planning import TemporalActionBeat
+
+    job = _job(2)
+    assert job.cinematic_shot_plan is not None
+    job.cinematic_shot_plan.shots[0].temporal_action_beats = [
+        TemporalActionBeat(
+            start_offset_seconds=0.0,
+            end_offset_seconds=2.0,
+            description="the push begins",
+        ),
+        TemporalActionBeat(
+            start_offset_seconds=2.0,
+            end_offset_seconds=8.0,
+            description="his hand lifts it",
+        ),
+    ]
+
+    return job
+
+
+def _split_reply(number: int, *, beats: tuple[str, ...] = (_BEAT_1, _BEAT_2)) -> str:
+    lines = [f"SCENE: {number}", f"SETTING: {_SETTING}"]
+    lines += [f"BEAT {index}: {text}" for index, text in enumerate(beats, start=1)]
+    lines.append(f"CLOSING: {_CLOSING}")
+
+    return "\n".join(lines)
+
+
+def test_the_prompt_tells_the_writer_how_many_beats_each_scene_has_and_their_windows() -> (
+    None
+):
+    job = _job_with_beats()
+
+    prompt = SceneDetailService._build_prompt(job, job.scenes)  # noqa: SLF001
+
+    assert "Beats to write: 2 - BEAT 1 is seconds 0-2" in prompt
+    assert "BEAT 2 is seconds 2-8" in prompt
+    assert "the plan's own note, a hint only" in prompt
+    # the second scene's shot has no shot plan beats: it gets the single paragraph
+    assert "Beats to write: none - write the single DETAIL paragraph." in prompt
+
+
+def test_a_reply_with_a_setting_every_beat_and_a_closing_is_kept_in_split_form() -> (
+    None
+):
+    job = _job_with_beats()
+
+    plan = _service(_ScriptedLLM([_split_reply(1) + "\n---\n" + _block(2)])).draft(job)
+
+    first = plan.detail_for(1)
+    assert first is not None and first.is_structured
+    assert first.setting == _SETTING
+    assert first.beats == [_BEAT_1, _BEAT_2]
+    assert first.closing == _CLOSING
+    # `text` is still the whole description in one piece
+    assert first.text == f"{_SETTING} {_BEAT_1} {_BEAT_2} {_CLOSING}"
+    # a scene with no planned beats keeps the one-paragraph form
+    second = plan.detail_for(2)
+    assert second is not None and not second.is_structured
+
+
+def test_a_beat_that_repeats_its_time_window_has_the_window_removed() -> None:
+    job = _job_with_beats()
+    reply = _split_reply(1, beats=(f"[0-2s] {_BEAT_1}", f"[2-8s] {_BEAT_2}"))
+
+    plan = _service(_ScriptedLLM([reply + "\n---\n" + _block(2)])).draft(job)
+
+    first = plan.detail_for(1)
+    assert first is not None and first.beats == [_BEAT_1, _BEAT_2]
+
+
+def test_a_reply_missing_a_beat_is_not_used_for_that_scene() -> None:
+    # a partial set would put one beat's text on the other beat
+    job = _job_with_beats()
+
+    plan = _service(
+        _ScriptedLLM([_split_reply(1, beats=(_BEAT_1,)) + "\n---\n" + _block(2)])
+    ).draft(job)
+
+    assert plan.detail_for(1) is None
+    assert plan.detail_for(2) is not None
+
+
+def test_a_reply_missing_a_beat_still_uses_a_single_paragraph_when_it_gave_one() -> (
+    None
+):
+    job = _job_with_beats()
+    reply = f"SCENE: 1\nSETTING: {_SETTING}\nBEAT 1: {_BEAT_1}\nDETAIL: {_LONG}"
+
+    plan = _service(_ScriptedLLM([reply + "\n---\n" + _block(2)])).draft(job)
+
+    first = plan.detail_for(1)
+    assert first is not None and not first.is_structured
+    assert first.text == _LONG.rstrip(".")
+
+
+def test_a_split_detail_is_stale_when_the_shot_gets_a_different_number_of_beats() -> (
+    None
+):
+    from src.models.shot_planning import TemporalActionBeat
+
+    job = _job_with_beats()
+    scene = job.scenes[0]
+    service = _service(_ScriptedLLM([]))
+    before = service.source_hash(job, scene)
+
+    assert job.cinematic_shot_plan is not None
+    job.cinematic_shot_plan.shots[0].temporal_action_beats.append(
+        TemporalActionBeat(
+            start_offset_seconds=6.0, end_offset_seconds=8.0, description="a third beat"
+        )
+    )
+
+    assert service.source_hash(job, scene) != before
+
+
+def test_the_split_detail_models_clean_their_parts_and_refuse_empty_or_huge_beats() -> (
+    None
+):
+    detail = SceneDetail(
+        scene_number=1,
+        text="A whole description",
+        source_hash="h",
+        setting="  A room.  ",
+        beats=["he walks; she waits.", "  the door opens  "],
+        closing="Dim light.",
+    )
+
+    assert detail.setting == "A room"
+    assert detail.beats == ["he walks, she waits", "the door opens"]
+    assert detail.is_structured
+    with pytest.raises(ValidationError):
+        SceneDetail(scene_number=1, text="x", source_hash="h", beats=[" "])
+    with pytest.raises(ValidationError):
+        SceneDetail(scene_number=1, text="x", source_hash="h", beats=["x" * 301])
+
+
+def test_a_detail_saved_before_the_split_form_has_no_parts() -> None:
+    detail = SceneDetail.model_validate(
+        {"scene_number": 1, "text": "An old paragraph", "source_hash": "h"}
+    )
+
+    assert not detail.is_structured
+    assert detail.beats == [] and detail.setting == "" and detail.closing == ""
+    plan = SceneDetailPlan(details=[detail])
+    assert plan.current_for(1, "h") is detail
+    assert plan.current_for(1, "other") is None

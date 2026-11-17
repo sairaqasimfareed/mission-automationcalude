@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from src.models.cinematic_prompt import CinematicPromptPackage, ResolvedCinematicPrompt
@@ -71,6 +71,11 @@ class _ResolvedSceneFields(NamedTuple):
     look: str = ""
     # The scene-specific paragraph (SceneDetailPlan) when a current one exists.
     detail: str = ""
+    # The same description in its split form, only when it fits the shot's beats one to one:
+    # the clip-wide setting, one text per planned beat, and the closing light and sound.
+    detail_setting: str = ""
+    detail_beats: tuple[str, ...] = ()
+    detail_closing: str = ""
     # Character-Oriented Video: the speaking sentences (empty for a narrated scene).
     dialogue: str = ""
     # False for a graphic scene shown as live footage: its shot plan's beats
@@ -210,7 +215,11 @@ def _plain(text: str) -> str:
 
 
 def _prompt_body(
-    common: _ResolvedSceneFields, action_line: str, *, show_visual: bool
+    common: _ResolvedSceneFields,
+    action_line: str,
+    *,
+    show_visual: bool,
+    beat_detail: bool = False,
 ) -> str:
     """The part of a prompt from the identities to the lens.
 
@@ -224,6 +233,21 @@ def _prompt_body(
 
     identities = _plain(", ".join(common.identities) or "no recurring identity present")
     dialogue = f"{common.dialogue} " if common.dialogue else ""
+
+    if beat_detail:
+        # The description is split across the prompt: what is true of the whole clip first, each beat's own
+        # text inside that beat of the progression, then the closing light and sound once.
+        closing = (
+            f"Look and sound: {_plain(common.detail_closing)}. "
+            if common.detail_closing
+            else ""
+        )
+
+        return (
+            f"Identity: {identities}. {dialogue}Scene: {_plain(common.detail_setting)}. "
+            f"{_plain(action_line)}. {closing}"
+            f"Lens/camera: {common.lens}, {common.camera}. "
+        )
 
     if common.detail:
         return (
@@ -531,17 +555,46 @@ class CinematicPromptCompilationService:
             # contradict the visual, so the visual alone drives the scene.
             use_beats = use_beats and bool(shot_plan.visual_revision)
 
-        detail = (
-            scene_detail_plan.current_text_for(
+        detail_record = (
+            scene_detail_plan.current_for(
                 scene.scene_number,
                 scene_detail_source_hash(scene=scene, shot=shot, continuity=continuity),
             )
             if scene_detail_plan is not None and graphic_text is None
-            else ""
+            else None
         )
+        detail = detail_record.text if detail_record is not None else ""
+        detail_setting = ""
+        detail_beats: tuple[str, ...] = ()
+        detail_closing = ""
 
-        if detail and project_look is not None:
-            detail = without_unsupported_present_day(detail, project_look.setting)
+        if (
+            detail_record is not None
+            and detail_record.is_structured
+            and shot is not None
+            and use_beats
+            and len(detail_record.beats) == len(shot.temporal_action_beats)
+        ):
+            detail_setting = detail_record.setting
+            detail_beats = tuple(detail_record.beats)
+            detail_closing = detail_record.closing
+
+        if project_look is not None:
+            present = project_look.setting
+            detail = without_unsupported_present_day(detail, present) if detail else ""
+            detail_setting = (
+                without_unsupported_present_day(detail_setting, present)
+                if detail_setting
+                else ""
+            )
+            detail_closing = (
+                without_unsupported_present_day(detail_closing, present)
+                if detail_closing
+                else ""
+            )
+            detail_beats = tuple(
+                without_unsupported_present_day(beat, present) for beat in detail_beats
+            )
 
         return _ResolvedSceneFields(
             shot=shot,
@@ -574,6 +627,9 @@ class CinematicPromptCompilationService:
                 ),
             ),
             use_beats=use_beats,
+            detail_setting=detail_setting,
+            detail_beats=detail_beats,
+            detail_closing=detail_closing,
             visual=wanted,
             graphic_text=graphic_text,
             dialogue=dialogue_prompt_text(
@@ -630,6 +686,7 @@ class CinematicPromptCompilationService:
                 duration,
                 raw_duration_seconds=raw_duration,
                 style_phrase=project_look.beat_style_phrase if project_look else "",
+                beat_texts=common.detail_beats,
             )
             if use_shot_by_shot_beats and common.use_beats and common.shot is not None
             else None
@@ -642,7 +699,7 @@ class CinematicPromptCompilationService:
 
         prompt_text = (
             f"{common.look + ' ' if common.look else ''}"
-            f"{_prompt_body(common, action_line, show_visual=action_progression_line is not None)}"
+            f"{_prompt_body(common, action_line, show_visual=action_progression_line is not None, beat_detail=action_progression_line is not None and bool(common.detail_beats))}"
             f"Duration: {duration:.0f} seconds."
             f"{common.reveal_note}"
             f"{_graphic_text_rule(common.graphic_text)}"
@@ -728,6 +785,7 @@ class CinematicPromptCompilationService:
                     style_phrase=(
                         project_look.beat_style_phrase if project_look else ""
                     ),
+                    beat_texts=common.detail_beats,
                 )
                 if common.shot is not None and common.use_beats
                 else None
@@ -749,7 +807,7 @@ class CinematicPromptCompilationService:
 
             prompt_text = (
                 f"{common.look + ' ' if common.look else ''}"
-                f"{_prompt_body(common, action_line, show_visual=action_progression_line is not None)}"
+                f"{_prompt_body(common, action_line, show_visual=action_progression_line is not None, beat_detail=action_progression_line is not None and bool(common.detail_beats))}"
                 f"Duration: {sub_duration:.0f} seconds "
                 f"(part {index + 1} of {total_sub_clips})."
                 f"{common.reveal_note}{continuation_note}"
@@ -779,6 +837,7 @@ class CinematicPromptCompilationService:
         *,
         raw_duration_seconds: float,
         style_phrase: str = "",
+        beat_texts: Sequence[str] | None = None,
     ) -> str | None:
         """
         Renders ShotPlanningService's own per-shot beats as
@@ -831,10 +890,15 @@ class CinematicPromptCompilationService:
 
         usable = sorted(beats, key=lambda beat: beat.start_offset_seconds)
 
+        # The scene detail's own text for each beat replaces the shot plan's short one - only when there
+        # is exactly one per beat, so a mismatch can never put text on the wrong beat.
+        texts = (
+            list(beat_texts) if beat_texts and len(beat_texts) == len(usable) else None
+        )
         rendered = [
             f"{_beat_window(beat.start_offset_seconds * scale, beat.end_offset_seconds * scale)} "
-            f"{_beat_with_style(beat.description, style_phrase)}"
-            for beat in usable
+            f"{_beat_with_style(texts[index] if texts else beat.description, style_phrase)}"
+            for index, beat in enumerate(usable)
         ]
 
         return f"Shot progression: {_plain('; '.join(rendered))}."
@@ -846,6 +910,7 @@ class CinematicPromptCompilationService:
         window_start_seconds: float,
         window_end_seconds: float,
         style_phrase: str = "",
+        beat_texts: Sequence[str] | None = None,
     ) -> str | None:
         """
         Renders only the portion of `beats` that overlaps
@@ -870,9 +935,13 @@ class CinematicPromptCompilationService:
         if not beats or window_end_seconds <= window_start_seconds:
             return None
 
+        ordered = sorted(beats, key=lambda beat: beat.start_offset_seconds)
+        texts = (
+            list(beat_texts) if beat_texts and len(beat_texts) == len(ordered) else None
+        )
         overlapping = [
-            beat
-            for beat in sorted(beats, key=lambda beat: beat.start_offset_seconds)
+            (index, beat)
+            for index, beat in enumerate(ordered)
             if beat.start_offset_seconds < window_end_seconds
             and beat.end_offset_seconds > window_start_seconds
         ]
@@ -882,8 +951,8 @@ class CinematicPromptCompilationService:
 
         rendered = [
             f"{_beat_window(max(beat.start_offset_seconds, window_start_seconds) - window_start_seconds, min(beat.end_offset_seconds, window_end_seconds) - window_start_seconds)} "
-            f"{_beat_with_style(beat.description, style_phrase)}"
-            for beat in overlapping
+            f"{_beat_with_style(texts[index] if texts else beat.description, style_phrase)}"
+            for index, beat in overlapping
         ]
 
         return f"Shot progression: {_plain('; '.join(rendered))}."

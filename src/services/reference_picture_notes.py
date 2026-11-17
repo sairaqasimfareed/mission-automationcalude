@@ -61,8 +61,8 @@ _STOP_WORDS = frozenset(
 
 _PROGRESSION = re.compile(
     r"(Shot progression: )(.+?)"
-    r"(?=\s(?:Scene detail|Composition|Lens/camera|Environment|On screen|Lighting|Duration|Identity|"
-    r"Action progression):|$)",
+    r"(?=\s(?:Scene detail|Look and sound|Composition|Lens/camera|Environment|On screen|Lighting|"
+    r"Duration|Identity|Action progression):|$)",
     re.DOTALL,
 )
 _BEAT_SPLIT = re.compile(r";\s+(?=\[)")

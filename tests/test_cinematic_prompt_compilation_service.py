@@ -625,3 +625,145 @@ def test_a_beat_that_already_names_the_style_is_not_repeated() -> None:
         )
         == "a hand-inked anime illustration of a door"
     )
+
+
+# ------------------------------------------- the description split across the beats (2026-11-17)
+
+
+def _beats() -> list[TemporalActionBeat]:
+    return [
+        TemporalActionBeat(
+            start_offset_seconds=0.0,
+            end_offset_seconds=4.0,
+            description="the push begins",
+        ),
+        TemporalActionBeat(
+            start_offset_seconds=4.0,
+            end_offset_seconds=8.0,
+            description="his hand lifts it",
+        ),
+    ]
+
+
+def _split_detail_plan(plan: CinematicShotPlan, **overrides: object):  # type: ignore[no-untyped-def]
+    from src.models.scene_detail import SceneDetail, SceneDetailPlan
+    from src.services.scene_detail_source import scene_detail_source_hash
+
+    source = scene_detail_source_hash(
+        scene=_scene(1),
+        shot=plan.shot_for_scene(1),
+        continuity=_bible().entry_for_scene(1),
+    )
+    fields: dict[str, object] = {
+        "scene_number": 1,
+        "text": "Richard stands. The camera pushes in. He lifts the crown. Sepia light",
+        "source_hash": source,
+        "setting": "In a candlelit chamber, Richard stands at a long table",
+        "beats": [
+            "the camera pushes in until his shoulders fill the frame",
+            "he lifts the crown from the cushion and turns it",
+        ],
+        "closing": "Sepia low-key light, 50mm",
+    }
+    fields.update(overrides)
+
+    return SceneDetailPlan(details=[SceneDetail(**fields)])  # type: ignore[arg-type]
+
+
+def _compile_with(plan: CinematicShotPlan, detail_plan, look=None):  # type: ignore[no-untyped-def]
+    package = CinematicPromptCompilationService().compile(
+        scenes=[_scene(1)],
+        shot_plan=plan,
+        visual_continuity_bible=_bible(),
+        production_semantic_brief=None,
+        script_lock_hash="hash123",
+        scene_detail_plan=detail_plan,
+        project_look=look,
+    )
+    prompt = package.prompt_for_scene(1)
+    assert prompt is not None
+
+    return prompt.prompt_text
+
+
+def test_a_split_detail_puts_each_beats_own_text_inside_that_beat() -> None:
+    # The paragraph after the progression repeated what the beats said and sometimes contradicted them
+    # ("leaning" in one, "stands" in the other); now each beat carries its own detail.
+    plan = _shot_plan_with_beats(_beats())
+
+    text = _compile_with(plan, _split_detail_plan(plan))
+
+    assert (
+        "Scene: In a candlelit chamber, Richard stands at a long table. "
+        "Shot progression: [0-4s] the camera pushes in until his shoulders fill the frame; "
+        "[4-8s] he lifts the crown from the cushion and turns it. "
+        "Look and sound: Sepia low-key light, 50mm. Lens/camera:" in text
+    )
+    assert "Scene detail:" not in text
+    assert "the push begins" not in text  # the plan's short text is replaced, not added
+    assert (
+        text.index("Identity:") < text.index("Scene:") < text.index("Shot progression")
+    )
+
+
+def test_the_art_style_ends_every_beat_that_carries_its_own_detail() -> None:
+    from src.models.project_look import ProjectLook
+
+    plan = _shot_plan_with_beats(_beats())
+    look = ProjectLook(art_style="Hand-inked anime illustration, never photorealistic")
+
+    text = _compile_with(plan, _split_detail_plan(plan), look)
+
+    assert (
+        "[0-4s] the camera pushes in until his shoulders fill the frame, "
+        "Hand-inked anime illustration;" in text
+    )
+    assert "turns it, Hand-inked anime illustration." in text
+
+
+def test_a_split_detail_with_the_wrong_number_of_beats_falls_back_to_the_paragraph() -> (
+    None
+):
+    plan = _shot_plan_with_beats(_beats())
+    detail = _split_detail_plan(plan, beats=["only one beat"])
+
+    text = _compile_with(plan, detail)
+
+    assert "Scene detail: Richard stands. The camera pushes in" in text
+    assert "Shot progression: [0-4s] the push begins; [4-8s] his hand lifts it" in text
+    assert "Look and sound:" not in text
+
+
+def test_a_detail_with_only_a_paragraph_is_built_exactly_as_before() -> None:
+    plan = _shot_plan_with_beats(_beats())
+    detail = _split_detail_plan(plan, setting="", beats=[], closing="")
+
+    text = _compile_with(plan, detail)
+
+    assert "Scene detail: Richard stands." in text
+    assert "Shot progression: [0-4s] the push begins; [4-8s] his hand lifts it" in text
+    assert "Scene: " not in text.replace("Scene detail:", "")
+
+
+def test_a_split_clip_gets_only_its_own_beats_text_and_the_shared_setting() -> None:
+    plan = _shot_plan_with_beats(_beats())
+    detail = _split_detail_plan(plan)
+
+    prompts = CinematicPromptCompilationService().compile_sub_clip_prompts(
+        scene=_scene(1),
+        shot_plan=plan,
+        visual_continuity_bible=_bible(),
+        production_semantic_brief=None,
+        script_lock_hash="hash123",
+        sub_clip_durations=[4.0, 4.0],
+        scene_detail_plan=detail,
+    )
+
+    first, second = (prompt.prompt_text for prompt in prompts)
+    assert (
+        "Scene: In a candlelit chamber" in first
+        and "Scene: In a candlelit chamber" in second
+    )
+    assert "[0-4s] the camera pushes in" in first and "lifts the crown" not in first
+    assert "[0-4s] he lifts the crown" in second and "pushes in" not in second
+    assert "Look and sound: Sepia low-key light, 50mm." in first

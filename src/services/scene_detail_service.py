@@ -24,6 +24,7 @@ from src.models.scene_detail import (
     SceneDetail,
     SceneDetailPlan,
 )
+from src.models.shot_planning import TemporalActionBeat
 from src.models.video_job import VideoJob
 from src.services.genre_visual_mood import visual_direction
 from src.services.llm.labeled_block_parser import extract_labeled_field, split_blocks
@@ -185,7 +186,7 @@ class SceneDetailService:
                 "front of the camera in concrete detail. You never add events the "
                 "script and the shot do not contain."
             ),
-            prompt_version="scene_detail_prompt_v1.7.0",
+            prompt_version="scene_detail_prompt_v1.8.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "SceneDetailService",
@@ -213,8 +214,9 @@ class SceneDetailService:
         for block in split_blocks(content):
             number_raw = extract_labeled_field(block, "SCENE")
             text = extract_labeled_field(block, "DETAIL")
+            setting = extract_labeled_field(block, "SETTING")
 
-            if not number_raw or not text:
+            if not number_raw or not (text or setting):
                 # Live, 2026-10-10: a reply wrote "SCENE 18 DETAIL: ..." on one line, so the last
                 # two scenes of a batch were silently lost.
                 inline = _INLINE_BLOCK.match(block.strip())
@@ -222,7 +224,7 @@ class SceneDetailService:
                 if inline is not None:
                     number_raw, text = inline.group(1), inline.group(2).strip()
 
-            if not number_raw or not text:
+            if not number_raw or not (text or setting):
                 continue
 
             digits = "".join(ch for ch in number_raw if ch.isdigit())
@@ -231,6 +233,32 @@ class SceneDetailService:
                 continue
 
             number = int(digits)
+
+            # The split form: a setting, one text per planned beat, a closing. Used only when the reply gave
+            # every beat the shot plan has - a missing one would put the wrong text on a beat.
+            wanted_beats = len(self._planned_beats(job, by_number[number]))
+            beat_texts = (
+                self._read_beats(block, wanted_beats)
+                if setting and wanted_beats
+                else None
+            )
+            closing = extract_labeled_field(block, "CLOSING") or ""
+
+            structured: tuple[str, list[str], str] | None = None
+
+            if setting and beat_texts is not None:
+                structured = (setting, beat_texts, closing)
+                text = " ".join(
+                    part for part in (setting, *beat_texts, closing) if part.strip()
+                )
+            elif not text:
+                logger.warning(
+                    "Scene %s: the reply did not give all %d beats - nothing is used for it",
+                    number,
+                    wanted_beats,
+                )
+                continue
+
             cleaned = " ".join(text.split())
 
             if len(cleaned) < _MIN_USEFUL_CHARACTERS:
@@ -244,11 +272,28 @@ class SceneDetailService:
             if len(cleaned) > MAX_SCENE_DETAIL_CHARACTERS:
                 cleaned = cleaned[:MAX_SCENE_DETAIL_CHARACTERS].rsplit(" ", 1)[0]
 
-            details[number] = SceneDetail(
-                scene_number=number,
-                text=cleaned,
-                source_hash=self.source_hash(job, by_number[number]),
-            )
+            try:
+                details[number] = SceneDetail(
+                    scene_number=number,
+                    text=cleaned,
+                    source_hash=self.source_hash(job, by_number[number]),
+                    setting=structured[0] if structured else "",
+                    beats=structured[1] if structured else [],
+                    closing=structured[2] if structured else "",
+                )
+            except ValueError as error:
+                # A beat or setting too long for the model (or empty): keep the one-paragraph form of
+                # the same reply when there is one, else nothing for this scene.
+                logger.warning(
+                    "Scene %s: the split detail was refused (%s)", number, error
+                )
+
+                if structured is not None:
+                    details[number] = SceneDetail(
+                        scene_number=number,
+                        text=cleaned,
+                        source_hash=self.source_hash(job, by_number[number]),
+                    )
 
         if not details and content and content.upper() != "NONE":
             logger.warning(
@@ -258,6 +303,45 @@ class SceneDetailService:
             )
 
         return details
+
+    @staticmethod
+    def _planned_beats(job: VideoJob, scene: Scene) -> list[TemporalActionBeat]:
+        """The shot plan's beats for the scene, in time order ([] when the shot has none)."""
+
+        plan = job.cinematic_shot_plan
+        shot = plan.shot_for_scene(scene.scene_number) if plan is not None else None
+
+        if shot is None:
+            return []
+
+        return sorted(shot.temporal_action_beats, key=lambda b: b.start_offset_seconds)
+
+    @staticmethod
+    def _read_beats(block: str, wanted: int) -> list[str] | None:
+        """The text of "BEAT 1" ... "BEAT n" in a reply block, or None when any of them is missing or
+        empty (a partial set would put a beat's text on the wrong beat)."""
+
+        texts: list[str] = []
+
+        for number in range(1, wanted + 1):
+            match = re.search(
+                rf"^[ \t]*(?:[#>*_`\-][ \t]*)*BEAT[ \t]*{number}\b[^:\n]*:[*_`]*[ \t]*(.+)$",
+                block,
+                re.IGNORECASE | re.MULTILINE,
+            )
+
+            if match is None:
+                return None
+
+            # a time window the writer repeated ("[0-2s]") is not part of the text
+            text = re.sub(r"^\[[^\]]*\]\s*", "", match.group(1).strip()).strip()
+
+            if not text:
+                return None
+
+            texts.append(text)
+
+        return texts
 
     # ------------------------------------------------------------------------ prompt
 
@@ -288,6 +372,22 @@ class SceneDetailService:
                 f"SCENE {scene.scene_number}",
                 f"Narration: {scene.narration_for_prompt}",
             ]
+            planned = SceneDetailService._planned_beats(job, scene)
+
+            if planned:
+                lines.append(
+                    f"Beats to write: {len(planned)} - "
+                    + "; ".join(
+                        f"BEAT {index} is seconds {beat.start_offset_seconds:g}-"
+                        f"{beat.end_offset_seconds:g} (the plan's own note, a hint only - the "
+                        f"narration and the style brief win: {beat.description})"
+                        for index, beat in enumerate(planned, start=1)
+                    )
+                )
+            else:
+                lines.append(
+                    "Beats to write: none - write the single DETAIL paragraph."
+                )
 
             if scene.scene_number in wanted:
                 lines.append(
@@ -362,19 +462,33 @@ class SceneDetailService:
             + "\n\nFor EACH scene above write one block, blocks separated by a line "
             "of three dashes, in exactly this form:\n"
             "SCENE: <the scene number>\n"
-            "DETAIL: <ONE paragraph on ONE line, 70-110 words, concrete and visual, "
-            "written in THIS order: (1) the place and the era in one short clause; "
-            "(2) WHO or WHAT is in the shot and WHERE in the frame; (3) WHAT THEY DO "
-            "and HOW, in the order it happens from the first second of the clip to the "
-            "last - the movement, the gesture, the pace, what changes; (4) last, in at "
-            "most TWO short sentences, the light, the camera and the sound>\n\n"
-            "Most of the words go on step 3. The narration's own subject must be "
+            "SETTING: <ONE line, 25-45 words, only what is true of the WHOLE clip: the place "
+            "and the era in one short clause, then WHO or WHAT is in the shot and WHERE in "
+            "the frame>\n"
+            "BEAT 1: <ONE line, 12-35 words: what the subject DOES in the first window and "
+            "HOW - the movement, the gesture or the camera move, with where it starts and "
+            "where it ends. Say only what happens in THIS window; never repeat the setting>\n"
+            "BEAT 2: <the same for the second window - write exactly as many BEAT lines as "
+            "the scene's 'Beats to write' says, in time order>\n"
+            "CLOSING: <ONE line, at most TWO short sentences: the light, the camera and the "
+            "sound>\n\n"
+            "A scene whose 'Beats to write' says none gets the single form instead:\n"
+            "SCENE: <the scene number>\n"
+            "DETAIL: <ONE paragraph on ONE line, 70-110 words: the place and the era, who or "
+            "what is in the shot and where, what they do in the order it happens from the "
+            "first second to the last, then the light, the camera and the sound in at most "
+            "TWO short sentences>\n\n"
+            "Each BEAT is shown to the video generator inside its own time window, so it "
+            "must make sense on its own beside the setting; one beat never describes what "
+            "another beat shows. Most of the words go on the BEAT lines. The narration's "
+            "own subject must be "
             "visible and doing what the narration says (a person acting, an object "
             "changing), not only a still arrangement of props around it. When the "
             "narration only states a fact or names a title, show its subject plainly "
             "and let ONE clear action of that subject carry the clip. Do not spend words on textures, "
-            "materials, mood or colour beyond what step 4 allows.\n\n"
-            "THE ACTION (a clip that only shimmers is a failed clip): step 3 must contain one "
+            "materials, mood or colour beyond what CLOSING allows.\n\n"
+            "THE ACTION (a clip that only shimmers is a failed clip): the BEAT lines (or the "
+            "action of a DETAIL paragraph) must contain one "
             "action a viewer can SEE the subject perform, with a start pose and a different "
             "end pose inside the clip - a hand lifts the crown from its cushion and turns it; "
             "a figure steps to the door and stops; a page is turned and smoothed flat. Flame, "

@@ -24,7 +24,8 @@ from src.models.visual_continuity import ClipContinuityEntry
 # upstream); the neighbouring beats are, and the writer may name only what the script or brief names.
 # 6: one small prop from the scene visual is allowed.
 # 5: a room is never dated, and writing on a map or sheet is described as unreadable lettering.
-DETAIL_WRITING_REVISION = 6
+# 7: each beat of the shot gets its own text (setting, one text per beat, closing) instead of one paragraph.
+DETAIL_WRITING_REVISION = 7
 
 
 def scene_detail_source_hash(
@@ -48,6 +49,8 @@ def scene_detail_source_hash(
             shot.action,
             shot.lighting,
         ]
+        # The detail has one text per planned beat, so a different number of beats makes it stale.
+        parts["beat_count"] = len(shot.temporal_action_beats)
 
     if continuity is not None:
         outgoing = continuity.outgoing_state

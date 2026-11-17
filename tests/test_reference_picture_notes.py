@@ -255,3 +255,21 @@ def test_the_ordinal_wording_names_pictures_by_the_order_they_are_attached() -> 
     )
     assert "reference image 1" not in text
     assert with_picture_notes(text, notes, wording="ordinal") == text
+
+
+def test_the_beat_finder_stops_at_the_look_and_sound_line_of_the_split_layout() -> None:
+    prompt = (
+        "Identity: none. Scene: A lane with carts. Shot progression: [0-4s] carts roll past the "
+        "boy in the lane, Hand-inked anime illustration; [4-8s] the camera settles on the old "
+        "man's hands turning pages, Hand-inked anime illustration. Look and sound: Sepia light, "
+        "the lane noise fading. Lens/camera: 24mm. Duration: 8 seconds."
+    )
+
+    text = with_picture_notes(
+        prompt, [PictureNote(1, "the lane"), PictureNote(2, "the old man's hands")]
+    )
+
+    assert "[0-4s] use reference image 1: carts roll past" in text
+    assert "[4-8s] use reference image 2: the camera settles" in text
+    # the closing line is not part of the last beat and is left whole
+    assert "Look and sound: Sepia light, the lane noise fading." in text
