@@ -104,6 +104,7 @@ from src.services.fact_check_service import FactCheckService
 from src.services.genre_profile_registry_service import (
     GenreProfileRegistryService,
 )
+from src.services.identity_use import bible_in_use, identity_scope
 from src.services.project_look_suggestion_service import (
     ProjectLookSuggestionService,
 )
@@ -1719,6 +1720,9 @@ class ContentStudioView(QWidget):
             ReferenceMode.MANUAL,
         )
         reference_mode_select.addItem(
+            "Characters only - places are not used", ReferenceMode.CHARACTERS_ONLY
+        )
+        reference_mode_select.addItem(
             "None - characters and places are not used", ReferenceMode.NONE
         )
         reference_mode_select.setCurrentIndex(
@@ -2706,7 +2710,7 @@ class ContentStudioView(QWidget):
         generated footage by the same selection code as every other reference.
         """
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
         assert bible is not None
         service = self._recurring_identity_service
 
@@ -5854,6 +5858,9 @@ class ContentStudioView(QWidget):
             "Manual - only pictures you upload are used", ReferenceMode.MANUAL
         )
         mode_select.addItem(
+            "Characters only - places are not used", ReferenceMode.CHARACTERS_ONLY
+        )
+        mode_select.addItem(
             "None - characters and places are not used", ReferenceMode.NONE
         )
         mode_select.setCurrentIndex(max(mode_select.findData(job.reference_mode), 0))
@@ -5878,7 +5885,7 @@ class ContentStudioView(QWidget):
 
             return False
 
-        bible = job.visual_continuity_bible
+        bible = bible_in_use(job)
 
         if bible is None:
             layout.addWidget(
@@ -5888,6 +5895,16 @@ class ContentStudioView(QWidget):
             )
 
             return False
+
+        if job.reference_mode == ReferenceMode.CHARACTERS_ONLY:
+            layout.addWidget(
+                small_muted(
+                    "Characters only: places are not used in this project (no place description in any "
+                    "prompt, no place picture). Characters are used like Manual: upload a picture for each "
+                    "and mark the scenes they appear in. Nothing is deleted: choose Automatic or Manual to "
+                    "bring places back."
+                )
+            )
 
         if self._reference_message:
             layout.addWidget(small_muted(self._reference_message))
@@ -6064,12 +6081,12 @@ class ContentStudioView(QWidget):
     def _recompile_if_identities_toggled(
         self, job: VideoJob, before: ReferenceMode, after: ReferenceMode
     ) -> None:
-        """Going to or from None changes what every prompt says (the characters' and places' descriptions
-        appear or disappear), so the compiled prompts are rebuilt. Deterministic - no Claude call. The scene
+        """A mode that lets different identities into the prompts (all, characters only, none) changes
+        what every prompt says (descriptions appear or disappear), so the compiled prompts are rebuilt. Deterministic - no Claude call. The scene
         descriptions notice the change on their own (they are stale when a scene's on-screen list changes)
         and are rewritten by "Write detailed scene text"."""
 
-        if ReferenceMode.NONE not in (before, after) or before == after:
+        if identity_scope(before) == identity_scope(after):
             return
 
         try:

@@ -167,3 +167,96 @@ def test_manual_mode_with_the_same_job_still_attaches_the_characters_picture(
     request = _generate(tmp_path, job)
 
     assert len(request.reference_assets) == 1
+
+
+# ------------------------------------------------------------------ characters only (2026-11-17)
+
+
+def _job_with_a_person_and_a_place():  # type: ignore[no-untyped-def]
+    from src.models.visual_continuity import (
+        CanonicalEntityIdentity,
+        CanonicalEntityType,
+    )
+
+    job = detail_job(2)
+    bible = job.visual_continuity_bible
+    assert bible is not None
+    bible.identities.append(
+        CanonicalEntityIdentity(
+            entity_type=CanonicalEntityType.PERSON,
+            name="The Judge",
+            canonical_description="A stern woman in black robes with silver hair.",
+        )
+    )
+
+    for entry in bible.clip_entries:
+        entry.entity_names.append("The Judge")
+        entry.on_screen_entity_names.append("The Judge")
+
+    return job
+
+
+def test_characters_only_keeps_the_people_and_drops_the_places() -> None:
+    from src.services.identity_use import identity_scope
+
+    job = _job_with_a_person_and_a_place()
+    job.reference_mode = ReferenceMode.CHARACTERS_ONLY
+
+    view = bible_in_use(job)
+
+    assert view is not None
+    assert [i.name for i in view.identities] == ["The Judge"]
+    assert all(
+        entry.entity_names == ["The Judge"]
+        and entry.on_screen_entity_names == ["The Judge"]
+        for entry in view.clip_entries
+    )
+    # nothing was deleted
+    original = job.visual_continuity_bible
+    assert original is not None and len(original.identities) == 2
+    assert [
+        identity_scope(mode)
+        for mode in (
+            ReferenceMode.AUTO,
+            ReferenceMode.MANUAL,
+            ReferenceMode.CHARACTERS_ONLY,
+            ReferenceMode.NONE,
+        )
+    ] == ["all", "all", "characters", "none"]
+
+
+def test_characters_only_prompts_keep_the_person_and_lose_the_place() -> None:
+    job = _job_with_a_person_and_a_place()
+    job.reference_mode = ReferenceMode.CHARACTERS_ONLY
+
+    text = _compiled(job)
+
+    assert "A stern woman in black robes with silver hair" in text
+    assert "A hillside village of thatched huts" not in text
+
+    job.reference_mode = ReferenceMode.NONE
+    assert "A stern woman" not in _compiled(job)
+
+
+def test_characters_only_scene_writer_is_told_the_person_but_not_the_place() -> None:
+    job = _job_with_a_person_and_a_place()
+    job.reference_mode = ReferenceMode.CHARACTERS_ONLY
+
+    prompt = SceneDetailService._build_prompt(job, job.scenes[:1])  # noqa: SLF001
+
+    assert "On screen - The Judge: A stern woman in black robes" in prompt
+    assert "A hillside village of thatched huts" not in prompt
+
+
+def test_characters_only_takes_no_reference_frame_by_itself_and_changes_the_hash_once() -> (
+    None
+):
+    job = _job_with_a_person_and_a_place()
+    service = SceneDetailService(llm_service=None)  # type: ignore[arg-type]
+    scene = job.scenes[0]
+    automatic = service.source_hash(job, scene)
+
+    job.reference_mode = ReferenceMode.CHARACTERS_ONLY
+
+    assert automatic_references_enabled(job) is False
+    assert service.source_hash(job, scene) != automatic

@@ -837,6 +837,7 @@ def test_none_mode_shows_a_note_and_no_characters_or_places(qapp) -> None:  # ty
     assert [combo.itemData(i) for i in range(combo.count())] == [
         ReferenceMode.AUTO,
         ReferenceMode.MANUAL,
+        ReferenceMode.CHARACTERS_ONLY,
         ReferenceMode.NONE,
     ]
     assert combo.currentData() == ReferenceMode.NONE
@@ -866,3 +867,41 @@ def test_switching_to_none_is_saved_and_the_compiled_prompts_are_rebuilt(qapp) -
     view._handle_reference_mode_changed(ReferenceMode.AUTO)  # noqa: SLF001
 
     assert rebuilt == [True, True]  # NONE -> MANUAL rebuilt again, MANUAL -> AUTO not
+
+
+def test_characters_only_lists_people_and_hides_places(qapp) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+    from tests.test_reference_mode_none import _job_with_a_person_and_a_place
+    from tests.test_suggestions import _studio, _texts
+
+    view, job, _errors = _studio(_job_with_a_person_and_a_place())
+    job.reference_mode = ReferenceMode.CHARACTERS_ONLY
+    holder = QWidget()
+    view._render_references_panel(QVBoxLayout(holder), job)  # noqa: SLF001
+    shown = " ".join(_texts(holder))
+
+    assert "Characters only: places are not used in this project" in shown
+    assert "The Judge" in shown
+    assert "The village" not in shown
+
+
+def test_switching_between_modes_rebuilds_prompts_only_when_the_identities_in_use_change(  # type: ignore[no-untyped-def]
+    qapp,
+) -> None:
+    from tests.test_scene_detail import _job as scene_job
+    from tests.test_suggestions import _studio
+
+    view, _job, _errors = _studio(scene_job(3))
+    rebuilt: list[str] = []
+    view._recompile_prompts_if_present = lambda target: rebuilt.append("x")  # type: ignore[method-assign]  # noqa: SLF001
+
+    for mode in (
+        ReferenceMode.MANUAL,  # all -> all: nothing
+        ReferenceMode.CHARACTERS_ONLY,  # all -> characters: rebuild
+        ReferenceMode.NONE,  # characters -> none: rebuild
+        ReferenceMode.AUTO,  # none -> all: rebuild
+    ):
+        view._handle_reference_mode_changed(mode)  # noqa: SLF001
+
+    assert rebuilt == ["x", "x", "x"]

@@ -4112,6 +4112,7 @@ def test_project_settings_offer_none_manual_and_automatic_for_characters_and_pla
     assert [combo.itemData(i) for i in range(combo.count())] == [
         ReferenceMode.AUTO,
         ReferenceMode.MANUAL,
+        ReferenceMode.CHARACTERS_ONLY,
         ReferenceMode.NONE,
     ]
     assert combo.currentData() == ReferenceMode.MANUAL

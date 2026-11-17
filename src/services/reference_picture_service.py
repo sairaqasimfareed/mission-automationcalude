@@ -17,6 +17,7 @@ from src.models.specification_enums import AspectRatio
 from src.models.video_job import VideoJob
 from src.models.visual_continuity import CanonicalEntityIdentity, CanonicalEntityType
 from src.services.genre_visual_mood import visual_direction
+from src.services.identity_use import bible_in_use
 
 # How much of the Style brief goes into an image prompt: enough to carry the medium, palette and rules, short
 # enough for an image generator to read.
@@ -144,7 +145,7 @@ class MissingPicture:
 def missing_pictures(job: VideoJob) -> list[MissingPicture]:
     """Characters and places marked in at least one scene that have no picture from the operator."""
 
-    bible = job.visual_continuity_bible
+    bible = bible_in_use(job)
 
     if bible is None:
         return []
