@@ -1227,8 +1227,8 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
     def _set_length_slider(self, page: Page, seconds: int) -> None:
         """Set the "Length" slider of a model that has one (Omni 1.2 Flash: 3 to 15 s).
 
-        Tried in turn: the keyboard (Home, then one arrow press per second), then a native range input's
-        own value. Each attempt is read back from the slider and from the "N sec" label beside it, and a
+        Tried in turn: the keyboard (arrow presses by the difference from the length the label shows now),
+        then a native range input's own value (in the slider's own units). Each attempt is read back from the slider and from the "N sec" label beside it, and a
         length that did not take raises instead of submitting a different one - a clip made at the wrong
         length costs credits and cannot be undone."""
 
@@ -1250,24 +1250,57 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
 
         slider = slider.first
         slider.focus(timeout=self._action_timeout_ms)
-        page.keyboard.press("Home")
 
-        for _ in range(seconds - OMNI_12_MIN_SECONDS):
-            page.keyboard.press("ArrowRight")
+        # Live, 2026-11-17: the slider is NOT numbered in seconds. Its own range is 0 to 12 and the label
+        # reads that number plus 3 ("6" shows "9 Sec"), and the Home key did not reset it - so counting
+        # presses from "the start", or writing the seconds into it, landed on the wrong length every time.
+        # The label is the truth: read what it shows now and press the arrow keys by the difference.
+        shown = self._shown_length(page)
+
+        if shown is None:
+            page.keyboard.press("Home")
+
+            for _ in range(seconds - OMNI_12_MIN_SECONDS):
+                page.keyboard.press("ArrowRight")
+        else:
+            for _ in range(3):
+                if shown == seconds:
+                    break
+
+                key = "ArrowRight" if seconds > shown else "ArrowLeft"
+
+                for _ in range(abs(seconds - shown)):
+                    page.keyboard.press(key)
+
+                page.wait_for_timeout(200)
+                shown = self._shown_length(page)
+
+                if shown is None:
+                    break
 
         if self._length_reads(page, slider, seconds):
             return
 
+        # Last resort: write the slider's own value, in ITS units (the label's seconds are not its units).
         try:
+            current_value = float(slider.input_value(timeout=1000))
+            now = self._shown_length(page)
+            target = (
+                current_value + (seconds - now)
+                if now is not None
+                else seconds
+                - OMNI_12_MIN_SECONDS
+                + float(slider.get_attribute("min") or 0)
+            )
             slider.evaluate(
                 """(element, value) => {
                     element.value = String(value);
                     element.dispatchEvent(new Event('input', {bubbles: true}));
                     element.dispatchEvent(new Event('change', {bubbles: true}));
                 }""",
-                seconds,
+                target,
             )
-        except PlaywrightError:
+        except (PlaywrightError, ValueError):
             pass
 
         if not self._length_reads(page, slider, seconds):
@@ -1275,6 +1308,25 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
                 f"requested duration_seconds '{seconds}' could not be set on Flow's Length slider "
                 "(it did not read back as that length)."
             )
+
+    @staticmethod
+    def _shown_length(page: Page) -> int | None:
+        """The seconds the page's "N Sec" length label shows right now, or None when it shows none."""
+
+        page.wait_for_timeout(100)
+        label = page.get_by_text(
+            re.compile(r"^\s*\d+\s*sec(?:onds?)?\s*$", re.IGNORECASE)
+        )
+
+        try:
+            if label.count() == 0:
+                return None
+
+            match = re.search(r"\d+", label.first.inner_text(timeout=1000))
+        except PlaywrightError:
+            return None
+
+        return int(match.group()) if match else None
 
     @staticmethod
     def _length_reads(page: Page, slider: Locator, seconds: int) -> bool:

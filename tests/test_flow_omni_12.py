@@ -278,3 +278,39 @@ def test_a_slider_that_ignores_every_attempt_is_reported_not_trusted() -> None:
             adapter._set_length_slider(page, 8)  # noqa: SLF001
 
         browser.close()
+
+
+# What the real page really is (live, 2026-11-17): the slider runs 0 to 12, the label shows that number plus
+# 3, the Home key does not reset it, and it starts wherever the last clip left it.
+_OFFSET_SLIDER_PAGE = """
+<div><span>Length</span> <span id="shown">9 Sec</span></div>
+<input id="length" type="range" min="0" max="12" step="1" value="6" aria-label="Length">
+<script>
+  const input = document.getElementById('length');
+  input.addEventListener('keydown', (event) => { if (event.key === 'Home') event.preventDefault(); });
+  input.addEventListener('input', () => {
+    document.getElementById('shown').textContent = (Number(input.value) + 3) + ' Sec';
+  });
+</script>
+"""
+
+
+@requires_chromium
+@pytest.mark.parametrize("seconds", [3, 6, 9, 12, 15])
+def test_a_slider_numbered_from_zero_still_lands_on_the_requested_seconds(
+    seconds: int,
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    adapter = _adapter_without_browser()
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content(_OFFSET_SLIDER_PAGE)
+
+        adapter._set_length_slider(page, seconds)  # noqa: SLF001
+
+        assert page.locator("#shown").text_content() == f"{seconds} Sec"
+        assert page.locator("#length").input_value() == str(seconds - 3)
+        browser.close()
