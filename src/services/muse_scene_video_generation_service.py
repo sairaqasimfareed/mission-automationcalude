@@ -53,6 +53,7 @@ from src.services.reference_frame_selection_service import (
     ReferenceFrameSelectionService,
     extract_references_for_identities,
 )
+from src.services.reference_picture_notes import picture_notes, with_picture_notes
 from src.services.reference_picture_service import (
     automatic_references_enabled,
     is_operator_picture,
@@ -1122,6 +1123,19 @@ class MuseSceneVideoGenerationService:
                     if asset.role == MuseReferenceRole.CHARACTER
                 ),
             )
+
+        # The operator's names for uploaded pictures (live, 2026-11-17, Richard 3): the prompt says which
+        # attached picture shows what and the beat about a picture is told to use it. Muse is told by the
+        # order the pictures are attached in ("the second attached reference image").
+        prompt = with_picture_notes(
+            prompt,
+            picture_notes(
+                scene,
+                uploaded_references(job.extracted_frame_asset_index, scene),
+                [reference.checksum for reference in reference_assets],
+            ),
+            wording="ordinal",
+        )
 
         attempt = self._timed(
             "submit",

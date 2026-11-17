@@ -7,6 +7,8 @@ from pydantic import ValidationInfo, field_validator
 from src.models.base import MissionBaseModel
 
 _MAX_FIELD_LENGTH = 200
+# The art style repeated inside every beat stays short: it is added to each of 2-3 beats.
+_MAX_BEAT_STYLE_CHARACTERS = 90
 # The descriptive fields hold a sentence or two of concrete detail.
 _MAX_SETTING_FIELD_LENGTH = 300
 
@@ -81,6 +83,26 @@ class ProjectLook(MissionBaseModel):
             raise ValueError(f"A look field can be at most {limit} characters.")
 
         return cleaned.rstrip(".")
+
+    @property
+    def beat_style_phrase(self) -> str:
+        """The art style in a few words, for the end of every shot-progression beat ("" when none is set).
+
+        Live, 2026-11-17 (Richard 3, clips 7 and 8): naming the style once at the front of the prompt did
+        not hold a clip to it - the video model weights the words nearest the action - but the same few
+        words at the end of each beat did. The first clause of the art style is that phrase ("Hand-inked
+        anime graphic-novel illustration"); the rest of the field ("never photorealistic", shading) stays
+        in the one sentence at the front."""
+
+        first = self.art_style.split(";")[0].split(",")[0].strip()
+
+        if not first or first.lower().startswith("never"):
+            return ""
+
+        if len(first) > _MAX_BEAT_STYLE_CHARACTERS:
+            first = first[:_MAX_BEAT_STYLE_CHARACTERS].rsplit(" ", 1)[0]
+
+        return first
 
     @property
     def is_empty(self) -> bool:

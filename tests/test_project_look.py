@@ -438,3 +438,30 @@ def test_a_look_with_only_an_art_style_is_not_empty_and_one_saved_before_it_exis
 def test_an_art_style_longer_than_200_characters_is_refused() -> None:
     with pytest.raises(ValueError, match="at most 200"):
         ProjectLook(art_style="x" * 201)
+
+
+# ------------------------------------------------- the art style inside every beat (2026-11-17)
+
+
+@pytest.mark.parametrize(
+    ("art_style", "expected"),
+    [
+        (
+            "Hand-inked anime graphic-novel illustration, heavy linework, never photorealistic",
+            "Hand-inked anime graphic-novel illustration",
+        ),
+        ("Watercolour illustration; soft edges", "Watercolour illustration"),
+        ("never photorealistic", ""),
+        ("", ""),
+    ],
+)
+def test_the_beat_style_phrase_is_the_first_clause_of_the_art_style(
+    art_style: str, expected: str
+) -> None:
+    assert ProjectLook(art_style=art_style).beat_style_phrase == expected
+
+
+def test_a_very_long_first_clause_is_cut_at_a_word() -> None:
+    phrase = ProjectLook(art_style="word " * 30).beat_style_phrase
+
+    assert 0 < len(phrase) <= 90 and not phrase.endswith(" ")

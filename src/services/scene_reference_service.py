@@ -36,6 +36,7 @@ from src.services.reference_frame_selection_service import (
     ReferenceKind,
     ReferenceSelectionStatus,
 )
+from src.services.reference_picture_notes import MAX_PICTURE_LABEL_CHARACTERS
 from src.services.reference_picture_service import (
     is_operator_picture,
     picture_is_attachable,
@@ -514,6 +515,25 @@ class SceneReferenceService:
         scene.extra_reference_asset_ids = [
             kept for kept in scene.extra_reference_asset_ids if kept != asset_id
         ]
+        scene.extra_reference_labels.pop(asset_id, None)
+
+    def set_uploaded_label(
+        self, job: VideoJob, scene_number: int, asset_id: str, label: str
+    ) -> None:
+        """Name one uploaded picture in a few words (empty = no name). Raises ValueError when the scene
+        does not exist or the picture is not one uploaded to it."""
+
+        scene = self._scene(job, scene_number)
+
+        if asset_id not in scene.extra_reference_asset_ids:
+            raise ValueError(f"Scene {scene_number} has no such uploaded picture.")
+
+        cleaned = " ".join(label.split()).strip(" .,;:")[:MAX_PICTURE_LABEL_CHARACTERS]
+
+        if cleaned:
+            scene.extra_reference_labels[asset_id] = cleaned
+        else:
+            scene.extra_reference_labels.pop(asset_id, None)
 
     def clear_override(self, job: VideoJob, scene_number: int) -> None:
         scene = self._scene(job, scene_number)

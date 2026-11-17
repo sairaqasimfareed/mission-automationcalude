@@ -2887,3 +2887,50 @@ def test_generate_one_sends_the_operators_own_prompt_instead_of_the_automatic_on
     assert len(provider.submitted_prompts) == 1
     assert provider.submitted_prompts[0].startswith("My own wording.")
     assert "automatic" not in provider.submitted_prompts[0]
+
+
+def test_named_uploaded_pictures_are_named_in_the_submitted_prompt(
+    tmp_path: Path,
+) -> None:
+    # Live, 2026-11-17 (Richard 3, scene 7): "use reference image 2" in the last beat held the whole clip in
+    # the ink style; the same wording now comes from the names the operator gave the pictures.
+    from tests.test_scene_reference import _real_picture
+    from tests.test_scene_reference import _service as _reference_service
+
+    provider = _ScriptedProvider(observe_sequence=[GoogleFlowGenerationState.FAILED])
+    service = _service(provider)
+    job = _job(_scene(1))
+    references = _reference_service(tmp_path)
+    references.add_uploaded_reference(job, 1, _real_picture(tmp_path, "lane.png", 40))
+    references.add_uploaded_reference(job, 1, _real_picture(tmp_path, "hands.png", 90))
+    scene = job.scenes[0]
+    lane, hands = scene.extra_reference_asset_ids
+    references.set_uploaded_label(job, 1, lane, "the crowded lane")
+    references.set_uploaded_label(job, 1, hands, "the old man's hands")
+
+    service.generate_one(job, 1)
+
+    prompt = provider.submitted_requests[0].prompt
+    assert [
+        asset.identity_name for asset in provider.submitted_requests[0].reference_assets
+    ] == ["Reference you uploaded for this scene"] * 2
+    assert (
+        "Reference image 1 shows the crowded lane; reference image 2 shows the old man's hands."
+        in prompt
+    )
+
+
+def test_unnamed_uploaded_pictures_leave_the_prompt_as_it_was(tmp_path: Path) -> None:
+    from tests.test_scene_reference import _real_picture
+    from tests.test_scene_reference import _service as _reference_service
+
+    provider = _ScriptedProvider(observe_sequence=[GoogleFlowGenerationState.FAILED])
+    service = _service(provider)
+    job = _job(_scene(1))
+    _reference_service(tmp_path).add_uploaded_reference(
+        job, 1, _real_picture(tmp_path, "lane.png", 40)
+    )
+
+    service.generate_one(job, 1)
+
+    assert "Reference image" not in provider.submitted_requests[0].prompt

@@ -2066,3 +2066,48 @@ def test_muse_sends_the_operators_own_prompt_instead_of_the_automatic_one(
     service.generate_one(job, 1)
 
     assert provider.submitted_prompts[0].startswith("My own wording for Muse.")
+
+
+def test_named_uploaded_pictures_are_named_by_attach_order_in_a_muse_prompt(
+    tmp_path: Path,
+) -> None:
+    # Muse's own picture numbering is not confirmed, so its prompt says "the first attached reference image".
+    from tests.test_scene_reference import _real_picture
+    from tests.test_scene_reference import _service as _reference_service
+
+    provider = _ScriptedProvider(observe_sequence=[MuseGenerationState.FAILED])
+    service = _service(provider)
+    job = _job(_scene(1))
+    references = _reference_service(tmp_path)
+    references.add_uploaded_reference(job, 1, _real_picture(tmp_path, "lane.png", 40))
+    references.add_uploaded_reference(job, 1, _real_picture(tmp_path, "hands.png", 90))
+    lane, hands = job.scenes[0].extra_reference_asset_ids
+    references.set_uploaded_label(job, 1, lane, "the crowded lane")
+    references.set_uploaded_label(job, 1, hands, "the old man's hands")
+
+    service.generate_one(job, 1)
+
+    prompt = provider.submitted_prompts[0]
+    assert (
+        "The first attached reference image shows the crowded lane; the second "
+        "attached reference image shows the old man's hands." in prompt
+    )
+    assert "reference image 1" not in prompt
+
+
+def test_a_muse_prompt_with_unnamed_pictures_gets_no_picture_notes(
+    tmp_path: Path,
+) -> None:
+    from tests.test_scene_reference import _real_picture
+    from tests.test_scene_reference import _service as _reference_service
+
+    provider = _ScriptedProvider(observe_sequence=[MuseGenerationState.FAILED])
+    service = _service(provider)
+    job = _job(_scene(1))
+    _reference_service(tmp_path).add_uploaded_reference(
+        job, 1, _real_picture(tmp_path, "lane.png", 40)
+    )
+
+    service.generate_one(job, 1)
+
+    assert "attached reference image shows" not in provider.submitted_prompts[0]

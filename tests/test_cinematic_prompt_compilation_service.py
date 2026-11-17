@@ -567,3 +567,61 @@ def test_a_window_that_rounds_to_nothing_still_has_a_length() -> None:
     from src.services.cinematic_prompt_compilation_service import _beat_window
 
     assert _beat_window(2.1, 2.2) == "[2-2.5s]"
+
+
+# ------------------------------------------------- the art style inside every beat (2026-11-17)
+
+
+def test_every_beat_ends_with_the_art_style_so_the_video_model_keeps_it() -> None:
+    # Live, 2026-11-17 (Richard 3, clips 7 and 8): the style named once at the front did not hold the clip;
+    # the same few words inside each beat did.
+    from src.models.shot_planning import TemporalActionBeat
+
+    beats = [
+        TemporalActionBeat(
+            start_offset_seconds=0.0,
+            end_offset_seconds=2.0,
+            description="the camera rushes toward the table.",
+        ),
+        TemporalActionBeat(
+            start_offset_seconds=2.0,
+            end_offset_seconds=5.0,
+            description="the book springs open",
+        ),
+    ]
+
+    line = CinematicPromptCompilationService._render_shot_progression(  # noqa: SLF001
+        beats,
+        5.0,
+        raw_duration_seconds=5.0,
+        style_phrase="Hand-inked anime illustration",
+    )
+    window = CinematicPromptCompilationService._render_shot_progression_window(  # noqa: SLF001
+        beats,
+        window_start_seconds=0.0,
+        window_end_seconds=5.0,
+        style_phrase="Hand-inked anime illustration",
+    )
+    plain = CinematicPromptCompilationService._render_shot_progression(  # noqa: SLF001
+        beats, 5.0, raw_duration_seconds=5.0
+    )
+
+    for text in (line, window):
+        assert text is not None
+        assert text.count("Hand-inked anime illustration") == 2
+        assert (
+            "[0-2s] the camera rushes toward the table, Hand-inked anime illustration;"
+            in text
+        )
+    assert plain is not None and "Hand-inked" not in plain
+
+
+def test_a_beat_that_already_names_the_style_is_not_repeated() -> None:
+    from src.services.cinematic_prompt_compilation_service import _beat_with_style
+
+    assert (
+        _beat_with_style(
+            "a hand-inked anime illustration of a door", "Hand-inked anime"
+        )
+        == "a hand-inked anime illustration of a door"
+    )

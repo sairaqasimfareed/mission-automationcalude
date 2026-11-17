@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -80,6 +81,10 @@ from src.services.muse_generation_orchestrator_service import (
 from src.services.recurring_identity_service import ReferenceCandidate
 from src.services.reference_frame_selection_service import (
     ReferenceFrameSelectionService,
+)
+from src.services.reference_picture_notes import (
+    MAX_PICTURE_LABEL_CHARACTERS,
+    picture_warnings,
 )
 from src.services.reference_picture_service import remove_from_scene
 from src.services.reference_refresh_service import (
@@ -1602,6 +1607,26 @@ class ClipWorkspaceView(QWidget):
             )
             cell.addWidget(picture)
             cell.addWidget(cross, alignment=Qt.AlignmentFlag.AlignHCenter)
+            # A few words saying what the picture shows: the prompt then names it ("reference image 2
+            # shows the old man's hands") and the beat about it is told to use it.
+            name_box = QLineEdit()
+            name_box.setMaximumWidth(150)
+            name_box.setMaxLength(MAX_PICTURE_LABEL_CHARACTERS)
+            name_box.setPlaceholderText("What is it? e.g. the lane")
+            name_box.setAccessibleName(
+                f"Name of uploaded picture {upload.asset_id[:8]} in scene {scene_number}"
+            )
+            name_box.setText(
+                scene.extra_reference_labels.get(upload.asset_id, "")
+                if scene is not None
+                else ""
+            )
+            name_box.editingFinished.connect(
+                lambda box=name_box, a=upload.asset_id, s=scene_number: (
+                    self._handle_name_uploaded_reference(s, a, box.text())
+                )
+            )
+            cell.addWidget(name_box)
             line.addLayout(cell)
 
         line.addWidget(
@@ -1613,6 +1638,37 @@ class ClipWorkspaceView(QWidget):
             stretch=1,
         )
         row_layout.addLayout(line)
+
+        if job is not None and scene is not None and uploads:
+            package = job.cinematic_prompt_package
+            compiled = (
+                package.prompt_for_scene(scene_number) if package is not None else None
+            )
+
+            for warning in picture_warnings(
+                scene, uploads, compiled.prompt_text if compiled else None
+            ):
+                row_layout.addWidget(status_label(warning, role="warning"))
+
+    def _handle_name_uploaded_reference(
+        self, scene_number: int, asset_id: str, label: str
+    ) -> None:
+        """Save the name of one uploaded picture. Deliberately no card rebuild: the box keeps the
+        focus and the scroll position (a rebuild here would jump the tab)."""
+
+        job = self._current_job()
+
+        if job is None:
+            return
+
+        try:
+            self._scene_reference_service.set_uploaded_label(
+                job, scene_number, asset_id, label
+            )
+        except ValueError:
+            return
+
+        self._job_store.add(job)
 
     def _handle_reference_filter_toggled(self, checked: bool) -> None:
         if self._only_scenes_without_reference == checked:

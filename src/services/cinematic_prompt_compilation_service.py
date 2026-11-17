@@ -193,6 +193,16 @@ def _visual_sentence(visual: str) -> str:
     return f"On screen: {visual.rstrip('. ')}. " if visual else ""
 
 
+def _beat_with_style(description: str, style_phrase: str) -> str:
+    """A beat's description with the art style named at its end (see ProjectLook.beat_style_phrase).
+    Nothing is added when no style is set or the beat already says it."""
+
+    if not style_phrase or style_phrase.lower() in description.lower():
+        return description
+
+    return f"{description.rstrip(' .;,')}, {style_phrase}"
+
+
 def _plain(text: str) -> str:
     """A prompt field without its trailing full stops, so the label that follows it does not double them."""
 
@@ -619,6 +629,7 @@ class CinematicPromptCompilationService:
                 common.shot.temporal_action_beats,
                 duration,
                 raw_duration_seconds=raw_duration,
+                style_phrase=project_look.beat_style_phrase if project_look else "",
             )
             if use_shot_by_shot_beats and common.use_beats and common.shot is not None
             else None
@@ -714,6 +725,9 @@ class CinematicPromptCompilationService:
                     common.shot.temporal_action_beats,
                     window_start_seconds=window_start,
                     window_end_seconds=window_end,
+                    style_phrase=(
+                        project_look.beat_style_phrase if project_look else ""
+                    ),
                 )
                 if common.shot is not None and common.use_beats
                 else None
@@ -764,6 +778,7 @@ class CinematicPromptCompilationService:
         duration_seconds: float,
         *,
         raw_duration_seconds: float,
+        style_phrase: str = "",
     ) -> str | None:
         """
         Renders ShotPlanningService's own per-shot beats as
@@ -818,7 +833,7 @@ class CinematicPromptCompilationService:
 
         rendered = [
             f"{_beat_window(beat.start_offset_seconds * scale, beat.end_offset_seconds * scale)} "
-            f"{beat.description}"
+            f"{_beat_with_style(beat.description, style_phrase)}"
             for beat in usable
         ]
 
@@ -830,6 +845,7 @@ class CinematicPromptCompilationService:
         *,
         window_start_seconds: float,
         window_end_seconds: float,
+        style_phrase: str = "",
     ) -> str | None:
         """
         Renders only the portion of `beats` that overlaps
@@ -866,7 +882,7 @@ class CinematicPromptCompilationService:
 
         rendered = [
             f"{_beat_window(max(beat.start_offset_seconds, window_start_seconds) - window_start_seconds, min(beat.end_offset_seconds, window_end_seconds) - window_start_seconds)} "
-            f"{beat.description}"
+            f"{_beat_with_style(beat.description, style_phrase)}"
             for beat in overlapping
         ]
 

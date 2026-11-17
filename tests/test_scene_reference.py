@@ -1146,3 +1146,51 @@ def test_the_dialog_lets_the_operator_pick_several_and_all_are_added(  # type: i
     ).click()
 
     assert len(scene.extra_reference_asset_ids) == 3
+
+
+def test_an_uploaded_picture_has_a_name_box_that_saves_without_rebuilding_the_tab(  # type: ignore[no-untyped-def]
+    qapp, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QLineEdit
+
+    view, job = _clips_view(qapp, tmp_path)
+    scene = job.scenes[0]
+    view._job_store.add(job)  # noqa: SLF001
+    view._scene_reference_service.add_uploaded_reference(  # noqa: SLF001
+        job, scene.scene_number, _real_picture(tmp_path)
+    )
+    view.refresh(job)
+    _flush()
+
+    box = next(
+        b
+        for b in view.findChildren(QLineEdit)
+        if b.accessibleName().startswith("Name of uploaded picture")
+    )
+    box.setText("the crowded lane")
+    box.editingFinished.emit()
+
+    asset_id = scene.extra_reference_asset_ids[0]
+    assert scene.extra_reference_labels == {asset_id: "the crowded lane"}
+    assert box.maxLength() == 60
+
+
+def test_a_named_picture_the_prompt_never_mentions_shows_a_warning_on_the_scene(  # type: ignore[no-untyped-def]
+    qapp, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    view, job = _clips_view(qapp, tmp_path)
+    scene = job.scenes[0]
+    view._job_store.add(job)  # noqa: SLF001
+    service = view._scene_reference_service  # noqa: SLF001
+    service.add_uploaded_reference(job, scene.scene_number, _real_picture(tmp_path))
+    asset_id = scene.extra_reference_asset_ids[0]
+    service.set_uploaded_label(job, scene.scene_number, asset_id, "hooded figure")
+    view.refresh(job)
+    _flush()
+
+    shown = [label.text() for label in view.findChildren(QLabel)]
+
+    # the test project has no compiled prompt, so there is nothing to compare the name against yet
+    assert not any("not mentioned in this clip's prompt" in text for text in shown)

@@ -63,6 +63,7 @@ from src.services.reference_frame_selection_service import (
     ReferenceFrameSelectionService,
     extract_references_for_identities,
 )
+from src.services.reference_picture_notes import picture_notes, with_picture_notes
 from src.services.reference_picture_service import (
     automatic_references_enabled,
     is_operator_picture,
@@ -1260,6 +1261,17 @@ class SceneVideoGenerationService:
 
         if any(ref.identity_name == OVERRIDE_LABEL for ref in reference_assets):
             prompt = with_override_sentence(prompt)
+
+        # The operator's names for uploaded pictures: the prompt says which reference image shows what,
+        # and the beat about a picture is told to use it (live, 2026-11-17: Richard 3 clips 7 and 8).
+        prompt = with_picture_notes(
+            prompt,
+            picture_notes(
+                scene,
+                uploaded_references(job.extracted_frame_asset_index, scene),
+                [reference.checksum for reference in reference_assets],
+            ),
+        )
 
         attempt = self._timed(
             "submit",

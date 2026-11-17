@@ -163,6 +163,10 @@ class Scene(MissionBaseModel):
     # reference (characters, places, a picked frame) and replace none of them; the operator
     # removes each one by hand.
     extra_reference_asset_ids: list[str] = Field(default_factory=list)
+    # A few words the operator gave each uploaded picture above ("the lane", "the old man's hands"),
+    # keyed by asset id. They let the prompt say which picture is which ("reference image 2 shows ...")
+    # and let the Clips tab warn about a picture the prompt never mentions. Optional: no label = none.
+    extra_reference_labels: dict[str, str] = Field(default_factory=dict)
 
     # Character-Oriented Video mode: the attributed lines spoken on camera in this scene, in
     # order (two speakers = a two-person scene). Empty for an ordinary narrated scene.
