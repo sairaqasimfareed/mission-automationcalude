@@ -185,7 +185,7 @@ class SceneDetailService:
                 "front of the camera in concrete detail. You never add events the "
                 "script and the shot do not contain."
             ),
-            prompt_version="scene_detail_prompt_v1.6.0",
+            prompt_version="scene_detail_prompt_v1.7.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "SceneDetailService",
@@ -372,8 +372,19 @@ class SceneDetailService:
             "visible and doing what the narration says (a person acting, an object "
             "changing), not only a still arrangement of props around it. When the "
             "narration only states a fact or names a title, show its subject plainly "
-            "and let one small movement carry the clip. Do not spend words on textures, "
+            "and let ONE clear action of that subject carry the clip. Do not spend words on textures, "
             "materials, mood or colour beyond what step 4 allows.\n\n"
+            "THE ACTION (a clip that only shimmers is a failed clip): step 3 must contain one "
+            "action a viewer can SEE the subject perform, with a start pose and a different "
+            "end pose inside the clip - a hand lifts the crown from its cushion and turns it; "
+            "a figure steps to the door and stops; a page is turned and smoothed flat. Flame, "
+            "dust, breath, smoke, a cloth stirring or the light shifting may accompany it but "
+            "never count as it. When the narration states a fact, show the subject doing what "
+            "that fact implies ('their uncle took the crown' is a hand taking the crown). Use "
+            "only the people and objects already in the shot - the action adds no new one. "
+            "Never write that the frame freezes, holds or goes motionless unless the narration "
+            "says so. A camera move says how the framing ENDS ('pushes in until his shoulders "
+            "fill the frame'), never only 'slowly pushes in'.\n\n"
             "The style sheet may name more than one place or era (for example a story "
             "set in the past with a present-day frame). Decide from the narration and "
             "the scene's setting which ONE of them this scene is in, and open the "

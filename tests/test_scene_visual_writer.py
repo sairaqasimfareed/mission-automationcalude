@@ -529,3 +529,15 @@ def test_text_in_the_boxes_that_is_not_saved_is_flagged_until_it_is_saved(qapp) 
     texts = _texts(_panel(view, studio_job))
 
     assert not any("hold text that is not saved yet" in t for t in texts)
+
+
+def test_a_story_only_visual_must_show_one_clear_action_not_ambient_motion() -> None:
+    llm = _ScriptedLLM(["NONE"])
+
+    _service(llm).write(_job(2), visual_range=VisualRange.STORY_ONLY)
+
+    prompt = llm.requests[0].prompt
+    assert "ONE clear action by a person or object" in prompt
+    assert "is not an action" in prompt
+    assert "Do not invent an event" in prompt
+    assert "add no new person or object" in prompt

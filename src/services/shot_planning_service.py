@@ -58,6 +58,29 @@ _DRY_RUN_RESPONSE = "\n---\n".join(
 # Scenes planned per call (see `plan`).
 BATCH_SIZE = 8
 
+# Live, 2026-11-17 (Richard 3, scene 2): the clip did everything its prompt asked - a candle flickered, a robe
+# breathed, a "slow push" barely moved - and still looked like a still painting, because every beat the planner
+# wrote was ambient. The video model can only animate what the beats name. So each beat must be a change the
+# viewer can SEE in the subject or the framing, and ambient motion may only accompany it. This adds no new
+# person, object or event: the action is the one the narration already states or implies.
+ACTION_RULES = (
+    "ACTION RULES (the clip is judged on whether something visibly happens):\n"
+    "- ACTION and every beat must be a change the viewer can SEE in the subject or the framing: a pose "
+    "that changes, a position that moves, an object that is picked up, set down, opened or turned, the "
+    "camera reaching a new framing. Flame, dust, breath, drifting smoke or a robe stirring may accompany "
+    "the action but NEVER count as it, and no beat may be only ambient.\n"
+    "- Take the action from the narration: the person or thing it names does what it says or implies "
+    "(a narration that says someone 'took the crown' shows a hand lifting it). Add no person, object or "
+    "event the narration does not contain.\n"
+    "- Each shot has a start state and a different end state inside its own duration; the last beat "
+    "shows the end state, it is not a hold of the first.\n"
+    "- Never write a beat that freezes, holds a frame or goes motionless unless the narration itself "
+    "describes a held moment.\n"
+    "- Choose MOVEMENT so it serves the action; 'static' only when the subject's own movement is the whole "
+    "point. A camera move says how the framing ENDS ('pushes in until his shoulders fill the frame'), "
+    "never just 'slowly pushes in'.\n"
+)
+
 
 class ShotPlanningService:
     """
@@ -184,7 +207,7 @@ class ShotPlanningService:
                 "lighting - respecting the continuity state given for "
                 "each scene exactly, never inventing a contradiction."
             ),
-            prompt_version="shot_planning_prompt_v1.2.0",
+            prompt_version="shot_planning_prompt_v1.3.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "ShotPlanningService",
@@ -291,7 +314,8 @@ class ShotPlanningService:
             "start at 0s, end at the scene's own duration, and put the "
             "information the narration needs EARLY - the clip may be cut "
             "short, so nothing essential may sit at the very end. Coarse, "
-            "2-3 beats at most>"
+            "2-3 beats at most>\n\n"
+            f"{ACTION_RULES}"
         )
 
     @staticmethod

@@ -170,3 +170,18 @@ def test_plan_raises_on_provider_failure() -> None:
             script_lock_hash="hash123",
             topic="The Mary Celeste",
         )
+
+
+def test_the_planner_is_told_every_beat_must_be_a_visible_change_not_ambient_motion() -> (
+    None
+):
+    prompt = ShotPlanningService._build_prompt(
+        [_scene(1)], _bible(), "Richard 3"
+    )  # noqa: SLF001
+
+    assert "ACTION RULES" in prompt
+    assert "NEVER count as it" in prompt
+    assert "no beat may be only ambient" in prompt
+    assert "Never write a beat that freezes" in prompt
+    assert "how the framing ENDS" in prompt
+    assert "Add no person, object or event the narration does not contain" in prompt

@@ -117,9 +117,11 @@ _SHOW_RULES = {
         "- Show exactly what THIS narration says, using only the objects, places and people the "
         "narration or the style brief names. Nothing else may appear: no event, no weather or "
         "draught, no door, no object from another scene. The one exception is the SMALL PROP below.\n"
-        "- Movement is one small action the narration or the style brief already implies (a hand "
-        "resting on the sheet, a slow push-in, the light shifting). Do not invent an event to make a "
-        "scene interesting.\n"
+        "- Movement is ONE clear action by a person or object the narration or the style brief "
+        "already names, which the viewer can see start and finish (a hand lifts the lid and sets it "
+        "down, a figure turns to the door, a page is turned). A hand merely resting, a slow push-in, "
+        "or the light, flame, dust or breath moving is not an action. Do not invent an event to make "
+        "a scene interesting, and add no new person or object.\n"
         "- A line that only asks a question or links two ideas ('So did the label stop anyone?') shows "
         "the video's own subject plainly and quietly - never leave it empty.\n"
         "- Neighbouring scenes may show the same subject when the script keeps to it. When the scene "
@@ -147,7 +149,7 @@ _NONE_RULES = {
     VisualRange.STORY_ONLY: (
         "- EVERY scene gets a visual. Never write NONE: when the narration states only a fact or a "
         "question, show the subject it is about (or the video's own subject from the style brief) "
-        "plainly, in one or two sentences, with the one small movement allowed above.\n"
+        "plainly, in one or two sentences, with the one clear action allowed above.\n"
     ),
     VisualRange.CINEMATIC: (
         "- If a scene is best shown plainly, write NONE for it instead of forcing something.\n"

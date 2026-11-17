@@ -803,3 +803,19 @@ def test_the_prompt_allows_only_the_one_small_prop_the_scene_visual_names() -> N
     prompt = llm.requests[0].prompt
     assert "names ONE small prop" in prompt
     assert "add no other" in prompt
+
+
+def test_the_prompt_demands_one_visible_action_not_only_ambient_motion() -> None:
+    # Live, 2026-11-17 (Richard 3, scene 2): a candle flickered and a robe breathed, and the clip looked like a
+    # still painting. The writer must ask for an action the subject performs.
+    llm = _ScriptedLLM([_block(1)])
+
+    _service(llm).draft(_job(1))
+
+    prompt = llm.requests[0].prompt
+    assert "ONE clear action of that subject" in prompt
+    assert "never count as it" in prompt
+    assert "start pose and a different end pose" in prompt
+    assert "Never write that the frame freezes" in prompt
+    assert "how the framing ENDS" in prompt
+    assert llm.requests[0].prompt_version == "scene_detail_prompt_v1.7.0"
