@@ -130,6 +130,10 @@ def _extract_sole_video_from_zip(zip_path: Path, destination_dir: Path) -> Path:
     return extracted_path
 
 
+# How long a freshly uploaded picture's row gets to show a thumbnail before it is clicked anyway.
+_THUMBNAIL_WAIT_MS = 8000
+
+
 class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
     """
     A SEPARATE adapter from GoogleFlowUIAdapter (src/providers/google_flow/adapter.py),
@@ -960,11 +964,11 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
                 )
                 # Live, 2026-11-17: a row can keep showing Flow's plain placeholder icon instead of a thumbnail
                 # and the run waited on it until it gave up - yet the row is selectable and attaches fine with
-                # the placeholder (the operator confirmed). So give the thumbnail a short while, then click the
-                # row by its file name whether or not it has one.
+                # the placeholder (the operator confirmed). So give the thumbnail a short while, then (a few
+                # seconds, not a minute) click the row by its file name whether or not it has one.
                 try:
                     ready_row.first.wait_for(
-                        state="visible", timeout=self._action_timeout_ms * 2
+                        state="visible", timeout=_THUMBNAIL_WAIT_MS
                     )
                     chosen_row = ready_row.first
                 except PlaywrightError:
