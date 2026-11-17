@@ -131,7 +131,7 @@ def _extract_sole_video_from_zip(zip_path: Path, destination_dir: Path) -> Path:
 
 
 # How long a freshly uploaded picture's row gets to show a thumbnail before it is clicked anyway.
-_THUMBNAIL_WAIT_MS = 8000
+_THUMBNAIL_WAIT_MS = 10000
 
 
 class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
