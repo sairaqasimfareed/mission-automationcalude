@@ -21,7 +21,7 @@ def _without_hex_codes(text: str) -> str:
     return " ".join(_HEX_CODE.sub("", text).split()).replace(" ,", ",")
 
 
-_STYLE_FIELDS = ("lighting", "color_palette", "camera_feel")
+_STYLE_FIELDS = ("art_style", "lighting", "color_palette", "camera_feel")
 _SETTING_FIELDS = ("setting", "architecture", "climate", "sound")
 
 
@@ -43,10 +43,18 @@ class ProjectLook(MissionBaseModel):
     what the script itself supports - a script that names no place or era leaves them
     empty, and empty adds nothing to any prompt.
 
+    `art_style` (2026-11-17) is the drawing or rendering MEDIUM every clip must keep ("hand-inked anime
+    illustration, heavy linework, flat shading, never photorealistic"). Live, on the Ivan project: the
+    operator's style brief said "Anime courtroom, ink-heavy linework", every writer read it, but none had a
+    place to put the medium, so no clip prompt named it - and while the camera and light words in the prompt
+    were photographic, clips that moved away from their illustrated reference drifted to realistic renders.
+    It comes first in the sentence below and is never dropped, for any genre.
+
     Deliberately not a per-scene setting: a scene that is genuinely at night keeps
     its own "Lighting:" line; this is the style the whole video is graded in.
     """
 
+    art_style: str = ""
     lighting: str = ""
     color_palette: str = ""
     camera_feel: str = ""
@@ -94,6 +102,9 @@ class ProjectLook(MissionBaseModel):
         parts = [
             f"{label}: {value}"
             for label, value in (
+                # The medium belongs to every clip of the video, so it is kept even when only the
+                # universal fields are asked for.
+                ("art style", self.art_style),
                 ("setting", "" if universal_only else self.setting),
                 (
                     "buildings and materials",

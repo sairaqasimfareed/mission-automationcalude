@@ -355,3 +355,17 @@ def test_a_modifier_before_the_movement_goes_with_it_and_a_style_word_alone_stay
     )
     style = "camera feel: handheld documentary realism."
     assert look_with_fixed_camera(style, camera_is_static=True) == style
+
+
+def test_a_speed_word_does_not_survive_a_locked_off_shot() -> None:
+    # Live, 2026-11-17: "fast tracking shots" on a static shot read "fast static framing".
+    result = look_with_fixed_camera(
+        "Moderate-telephoto lens with fast tracking shots, overhead descents and whip-pans, "
+        "alternating with locked close-ups",
+        camera_is_static=True,
+    )
+
+    assert "fast static" not in result.lower()
+    assert "with static framing" in result
+    assert "whip" not in result.lower()
+    assert "locked close-ups" in result

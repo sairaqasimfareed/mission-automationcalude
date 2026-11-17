@@ -2332,6 +2332,12 @@ class ContentStudioView(QWidget):
 
         for key, label, placeholder, value in (
             (
+                "art_style",
+                "Art style",
+                "e.g. hand-inked anime illustration, heavy linework, never photorealistic",
+                look.art_style,
+            ),
+            (
                 "setting",
                 "Setting",
                 "where and when it is set - only if your script says (optional)",
@@ -2443,6 +2449,7 @@ class ContentStudioView(QWidget):
                 **{
                     key: values.get(key, getattr(current, key))
                     for key in (
+                        "art_style",
                         "lighting",
                         "color_palette",
                         "camera_feel",

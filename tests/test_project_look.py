@@ -266,9 +266,10 @@ def test_the_form_shows_the_look_fields_filled_from_the_project(
     view._render_project_look_section(layout, job)  # noqa: SLF001
 
     fields = holder.findChildren(QLineEdit)
-    # setting, buildings, climate (the style sheet's optional fields, empty here), then the
-    # three style fields filled from the project, then background sound
+    # art style and setting, buildings, climate (the style sheet's optional fields, empty here),
+    # then the three style fields filled from the project, then background sound
     assert [f.text() for f in fields] == [
+        "",
         "",
         "",
         "",
@@ -399,3 +400,41 @@ def test_a_palette_without_hex_codes_is_unchanged() -> None:
         ProjectLook(color_palette="muted greens and warm amber").color_palette
         == "muted greens and warm amber"
     )
+
+
+# ------------------------------------------------------------------ art style (2026-11-17)
+
+
+def test_the_art_style_comes_first_in_the_sentence_and_is_kept_for_a_scene_with_its_own_paragraph() -> (
+    None
+):
+    look = ProjectLook(
+        art_style="Hand-inked anime illustration, never photorealistic",
+        lighting="cold grey light",
+        color_palette="slate and ink",
+        setting="a stone courtroom",
+    )
+
+    full = look.as_prompt_sentence()
+    universal = look.as_prompt_sentence(universal_only=True)
+
+    assert full.startswith(
+        "Visual style for the whole video - art style: Hand-inked anime illustration, "
+        "never photorealistic; setting: a stone courtroom"
+    )
+    assert "art style: Hand-inked anime illustration" in universal
+    assert "setting" not in universal and "cold grey light" not in universal
+    assert "colour palette: slate and ink" in universal
+
+
+def test_a_look_with_only_an_art_style_is_not_empty_and_one_saved_before_it_existed_loads() -> (
+    None
+):
+    assert ProjectLook(art_style="Watercolour illustration").is_empty is False
+    assert ProjectLook.model_validate({"lighting": "soft"}).art_style == ""
+    assert ProjectLook().as_prompt_sentence() == ""
+
+
+def test_an_art_style_longer_than_200_characters_is_refused() -> None:
+    with pytest.raises(ValueError, match="at most 200"):
+        ProjectLook(art_style="x" * 201)

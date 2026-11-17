@@ -400,4 +400,56 @@ def test_the_camera_line_keeps_movement_contrast_instead_of_averaging_it_to_slow
     assert "never describe the whole video as static, slow or deliberate" in prompt
     assert "keep that contrast in a few words" in prompt
     assert "The one exception is CAMERA" in prompt
-    assert llm.requests[0].prompt_version == "project_style_sheet_prompt_v1.3.0"
+    assert llm.requests[0].prompt_version == "project_style_sheet_prompt_v1.4.0"
+
+
+# ------------------------------------------------------------------ art style (2026-11-17)
+
+
+def test_the_drafting_prompt_asks_for_the_art_style_medium() -> None:
+    service, llm = _service("NONE")
+
+    service.draft(_cameroon_job())
+
+    prompt = llm.requests[0].prompt
+    assert "ART_STYLE: <the drawing or rendering MEDIUM every clip must keep" in prompt
+    assert "always end with 'never photorealistic'" in prompt
+    assert "NONE when the video is live-action or photographic" in prompt
+
+
+def test_a_drafted_art_style_is_read_into_the_look() -> None:
+    reply = (
+        "ART_STYLE: Hand-inked anime graphic-novel illustration, heavy linework, flat shading, "
+        "never photorealistic\n" + _FULL
+    )
+    service, _llm = _service(reply)
+
+    look = service.draft(_cameroon_job())
+
+    assert look.art_style.startswith("Hand-inked anime graphic-novel illustration")
+    assert look.art_style.endswith("never photorealistic")
+
+
+def test_a_photographic_video_gets_no_art_style() -> None:
+    service, _llm = _service("ART_STYLE: NONE\n" + _FULL)
+
+    assert service.draft(_cameroon_job()).art_style == ""
+
+
+def test_drafting_the_empty_fields_adds_the_art_style_and_keeps_what_the_operator_wrote() -> (
+    None
+):
+    from src.models.project_look import ProjectLook
+
+    written = ProjectLook(camera_feel="My own camera line", lighting="My own light")
+    drafted = ProjectLook(
+        art_style="Hand-inked anime illustration, never photorealistic",
+        camera_feel="drafted camera",
+        lighting="drafted light",
+    )
+
+    merged = ProjectStyleSheetService.fill_blanks(written, drafted)
+
+    assert merged.art_style == "Hand-inked anime illustration, never photorealistic"
+    assert merged.camera_feel == "My own camera line"
+    assert merged.lighting == "My own light"

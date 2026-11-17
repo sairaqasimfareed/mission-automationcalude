@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 _DRY_RUN_RESPONSE = "\n".join(
     f"{label}: NONE"
     for label in (
+        "ART_STYLE",
         "SETTING",
         "BUILDINGS",
         "CLIMATE",
@@ -41,6 +42,7 @@ _DRY_RUN_RESPONSE = "\n".join(
 
 # Label in the reply -> ProjectLook field, and that field's length limit (see ProjectLook).
 _FIELDS = (
+    ("ART_STYLE", "art_style", 200),
     ("SETTING", "setting", 300),
     ("BUILDINGS", "architecture", 300),
     ("CLIMATE", "climate", 300),
@@ -116,7 +118,7 @@ class ProjectStyleSheetService:
                 "You only state what the script supports and never invent a country, "
                 "year or place it does not give."
             ),
-            prompt_version="project_style_sheet_prompt_v1.3.0",
+            prompt_version="project_style_sheet_prompt_v1.4.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "ProjectStyleSheetService",
@@ -243,6 +245,15 @@ class ProjectStyleSheetService:
         labels = "\n".join(
             f"{label}: <{hint}>"
             for label, hint in (
+                (
+                    "ART_STYLE",
+                    "the drawing or rendering MEDIUM every clip must keep, taken from the "
+                    "style brief's look when it gives one (for example 'hand-inked anime "
+                    "graphic-novel illustration, heavy linework, flat shading'): medium, "
+                    "line and shading only, no story and no colours. For an illustrated, "
+                    "animated or painted look always end with 'never photorealistic'. NONE "
+                    "when the video is live-action or photographic or no medium is given",
+                ),
                 (
                     "SETTING",
                     "the place and period the whole video is set in, only if the script "

@@ -39,7 +39,12 @@ _DETAIL = (
 )
 
 
-def _compile(bible: VisualContinuityBible | None = None, *, with_detail: bool) -> str:
+def _compile(
+    bible: VisualContinuityBible | None = None,
+    *,
+    with_detail: bool,
+    look: ProjectLook = _LOOK,
+) -> str:
     bible = bible or _bible()
     shot_plan = _shot_plan()
     scene = _scene(1)
@@ -60,7 +65,7 @@ def _compile(bible: VisualContinuityBible | None = None, *, with_detail: bool) -
         visual_continuity_bible=bible,
         production_semantic_brief=None,
         script_lock_hash="hash123",
-        project_look=_LOOK,
+        project_look=look,
         scene_detail_plan=plan,
     )
     prompt = package.prompt_for_scene(1)
@@ -79,6 +84,27 @@ def test_a_scene_with_its_own_paragraph_gets_only_the_universal_style() -> None:
     assert "museum" not in text.split("Visual style for the whole video")[1].lower()
     for banned in ("setting:", "buildings and materials", "climate and plants"):
         assert banned not in text.split("Visual style for the whole video")[1]
+
+
+_ART_STYLE = (
+    "Hand-inked anime graphic-novel illustration, heavy linework, never photorealistic"
+)
+
+
+@pytest.mark.parametrize("with_detail", [True, False])
+def test_the_art_style_reaches_every_compiled_clip_prompt(with_detail: bool) -> None:
+    # Live, 2026-11-17 (Ivan): the style brief said "ink-heavy linework", no clip prompt named the medium and
+    # clips that left their illustrated reference drifted to realistic renders.
+    look = _LOOK.model_copy(update={"art_style": _ART_STYLE})
+
+    text = _compile(with_detail=with_detail, look=look)
+
+    assert f"Visual style for the whole video - art style: {_ART_STYLE}" in text
+    assert "never photorealistic" in text
+
+
+def test_a_look_without_an_art_style_adds_no_art_style_words() -> None:
+    assert "art style" not in _compile(with_detail=True)
 
 
 def test_without_a_paragraph_the_whole_style_sheet_is_still_added() -> None:

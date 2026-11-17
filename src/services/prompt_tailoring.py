@@ -59,14 +59,16 @@ def look_without_face_rules(look: str, *, person_on_screen: bool) -> str:
     return " ".join(kept_sentences)
 
 
-# "slow push-ins", "Slow, deliberate push-ins", "a gentle pan", "handheld movement".
+# "slow push-ins", "Slow, deliberate push-ins", "a gentle pan", "handheld movement". Speed words are part
+# of the movement: "fast tracking shots" on a locked-off shot must become "static framing", not "fast static
+# framing" (live, 2026-11-17: that contradiction was in every locked-off clip prompt of two projects).
 _CAMERA_MOVES = re.compile(
     r"(?P<lead>\b(?:with|using)\s+)?"
     r"(?:(?:a|an|the)\s+)?"
     r"(?:(?:slow|slowly|gentle|gently|subtle|gradual|steady|patient|slight|deliberate|"
     r"drifting|smooth|restless|handheld|documentary|cinematic|observational|lingering|"
     r"careful|measured|quiet|sweeping|controlled|dramatic|fluid|floating|creeping|"
-    r"occasional)[,\s]+)*"
+    r"occasional|fast|quick|rapid|swift|sudden|brisk|whip|aggressive|frantic)[,\s]+)*"
     r"(?:push[- ]?ins?|pull[- ]?outs?|pans?|tilts?|dollies|dolly(?:\s+shots?)?|"
     r"tracking(?:\s+shots?)?|zooms?|handheld\s+(?:movement|motion|camera|shake)|camera\s+drift)\b",
     re.IGNORECASE,
