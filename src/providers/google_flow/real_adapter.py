@@ -958,10 +958,22 @@ class GoogleFlowRealUIAdapter(ExternalUIGenerationProvider):
                 ready_row = matching_rows.filter(
                     has=page.locator("img.asset-thumbnail-image")
                 )
-                ready_row.first.wait_for(
-                    state="visible", timeout=self._action_timeout_ms * 6
-                )
-                ready_row.first.click(timeout=self._action_timeout_ms)
+                # Live, 2026-11-17: a row can keep showing Flow's plain placeholder icon instead of a thumbnail
+                # and the run waited on it until it gave up - yet the row is selectable and attaches fine with
+                # the placeholder (the operator confirmed). So give the thumbnail a short while, then click the
+                # row by its file name whether or not it has one.
+                try:
+                    ready_row.first.wait_for(
+                        state="visible", timeout=self._action_timeout_ms * 2
+                    )
+                    chosen_row = ready_row.first
+                except PlaywrightError:
+                    matching_rows.first.wait_for(
+                        state="visible", timeout=self._action_timeout_ms
+                    )
+                    chosen_row = matching_rows.first
+
+                chosen_row.click(timeout=self._action_timeout_ms)
 
                 # Real-world finding, 2026-09-21: confirmed directly by
                 # the account owner manually walking through a real,

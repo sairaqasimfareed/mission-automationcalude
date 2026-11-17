@@ -826,6 +826,40 @@ def test_submit_attaches_a_reference_asset_via_the_real_ingredients_flow(
     assert file_chooser.set_files_calls == [str(reference_file)]
 
 
+class _RowShowingOnlyAPlaceholder(_FakeLocator):
+    """A picker row that never gets a thumbnail: filtering it by "has a thumbnail" matches nothing."""
+
+    def filter(
+        self,
+        *,
+        has: _FakeLocator | None = None,
+        has_text: str | None = None,
+    ) -> _FakeLocator:
+        return _MISSING if has is not None else self
+
+
+def test_a_reference_row_that_shows_only_a_placeholder_is_still_selected(
+    tmp_path: Path,
+) -> None:
+    # Live, 2026-11-17: the uploaded picture's row kept Flow's plain placeholder icon and the run waited on a
+    # thumbnail that never came, although the row attaches fine as it is.
+    reference_file = tmp_path / "hero.png"
+    reference_file.write_bytes(b"fake reference image bytes")
+
+    page = _authenticated_page()
+    _register_ingredients_flow_controls(page)
+    row = _RowShowingOnlyAPlaceholder()
+    page.register_css("button.asset-item", row)
+    adapter = _adapter(page)
+    request = _request(reference_assets=[_reference_asset(str(reference_file))])
+
+    result = adapter.submit(request, _attempt(request))
+
+    assert result.state == GoogleFlowGenerationState.GENERATING
+    assert row.click_calls == 1
+    assert page.locator(".detail-add-to-prompt-btn").click_calls == 1
+
+
 def test_submit_attaches_references_before_typing_the_prompt(
     tmp_path: Path,
 ) -> None:
