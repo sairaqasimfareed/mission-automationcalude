@@ -216,3 +216,86 @@ def test_execute_sends_a_generous_default_max_tokens_when_unset() -> None:
     adapter.create_operation(request)()
 
     assert recording_client.messages.last_arguments["max_tokens"] == 16384
+
+
+# ----------------------------------------------------- why a connection failed (2026-11-20)
+
+
+class _FailingAnthropicMessages:
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+
+    def create(self, **kwargs: Any) -> Any:
+        raise self._error
+
+
+class _FailingAnthropicClient:
+    def __init__(self, error: Exception) -> None:
+        self.messages = _FailingAnthropicMessages(error)
+
+    def with_options(self, *, timeout: int) -> _FailingAnthropicClient:
+        return self
+
+
+def _connection_failure(cause: Exception):  # type: ignore[no-untyped-def]
+    import anthropic
+    import httpx
+
+    error = anthropic.APIConnectionError(
+        request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    )
+    error.__cause__ = cause
+
+    return error
+
+
+def _call(error: Exception) -> None:
+    adapter = AnthropicProviderAdapter(
+        api_key="anthropic-test-api-key",
+        client=_FailingAnthropicClient(error),  # type: ignore[arg-type]
+    )
+    request = LLMRequest(
+        provider=LLMProvider.ANTHROPIC,
+        model="claude-test-model",
+        prompt="Generate a response.",
+        prompt_version="v1",
+    )
+    adapter.create_operation(request)()
+
+
+def test_a_failed_connection_says_why_it_failed() -> None:
+    import pytest
+
+    with pytest.raises(ConnectionError) as caught:
+        _call(_connection_failure(OSError("[Errno 11001] getaddrinfo failed")))
+
+    assert str(caught.value) == (
+        "Could not connect to Anthropic (OSError: [Errno 11001] getaddrinfo failed)."
+    )
+
+
+def test_a_failed_connection_with_no_known_cause_keeps_the_plain_message() -> None:
+    import anthropic
+    import httpx
+    import pytest
+
+    bare = anthropic.APIConnectionError(
+        request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    )
+    bare.__cause__ = None
+    bare.__context__ = None
+
+    with pytest.raises(ConnectionError) as caught:
+        _call(bare)
+
+    assert str(caught.value) == "Could not connect to Anthropic."
+
+
+def test_the_connection_reason_never_carries_the_api_key_and_is_cut_short() -> None:
+    import pytest
+
+    with pytest.raises(ConnectionError) as caught:
+        _call(_connection_failure(OSError("y" * 1000)))
+
+    assert "anthropic-test-api-key" not in str(caught.value)
+    assert len(str(caught.value)) < 300

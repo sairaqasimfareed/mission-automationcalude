@@ -44,6 +44,26 @@ from src.shared.llm.request import LLMRequest
 _DEFAULT_MAX_OUTPUT_TOKENS = 16384
 
 
+def _connection_reason(error: BaseException) -> str:
+    """ " (<type>: <reason>)" - why the connection failed, taken from the error underneath (a name that could
+    not be resolved, a refused or reset connection, a certificate problem), or "" when there is nothing to say.
+
+    Live, 2026-11-20 (another machine): every call failed in about 7 seconds with no HTTP reply, and the app
+    could only say "Could not connect". The underlying httpx/OS error tells DNS from a firewall from a
+    certificate problem. It holds a host name or a system message, never a key (the key travels in a header).
+    """
+
+    cause = error.__cause__ or error.__context__
+
+    if cause is None:
+        return ""
+
+    text = " ".join(str(cause).split())[:200]
+    name = type(cause).__name__
+
+    return f" ({name}: {text})" if text else f" ({name})"
+
+
 class AnthropicProviderAdapter(LLMProviderAdapter):
     """Production Anthropic adapter using the Claude Messages API."""
 
@@ -130,7 +150,9 @@ class AnthropicProviderAdapter(LLMProviderAdapter):
             raise TimeoutError("Anthropic request timed out.") from error
 
         except anthropic.APIConnectionError as error:
-            raise ConnectionError("Could not connect to Anthropic.") from error
+            raise ConnectionError(
+                f"Could not connect to Anthropic{_connection_reason(error)}."
+            ) from error
 
         except anthropic.RateLimitError as error:
             raise ConnectionError("Anthropic rate limit was reached.") from error
