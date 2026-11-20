@@ -67,4 +67,27 @@ def execute_with_retry(
 
     raise RetryExhaustedError(
         f"Operation failed after {retry_config.max_attempts} attempts."
+        f"{_last_error_detail(last_error)}"
     ) from last_error
+
+
+def _last_error_detail(error: Exception | None) -> str:
+    """The "Last error: <type>: <message>" part of the failure message, or "" when there is none.
+
+    Live, 2026-11-20 (another machine): importing a script showed only "All configured LLM provider attempts
+    failed. 2345: Operation failed after 3 attempts." - the real cause (a rejected key, a timeout, no
+    connection, a rate limit) was chained underneath and neither the dialog nor the log said it. The provider
+    adapters already turn their errors into short safe texts ("status 401; request_id=...", "request timed
+    out", "could not connect"), so the last one is added. Shortened so a long reply cannot flood a dialog.
+    """
+
+    if error is None:
+        return ""
+
+    text = " ".join(str(error).split())[:300]
+
+    return (
+        f" Last error: {type(error).__name__}: {text}"
+        if text
+        else (f" Last error: {type(error).__name__}")
+    )
