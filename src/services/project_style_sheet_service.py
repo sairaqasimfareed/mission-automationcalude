@@ -118,7 +118,7 @@ class ProjectStyleSheetService:
                 "You only state what the script supports and never invent a country, "
                 "year or place it does not give."
             ),
-            prompt_version="project_style_sheet_prompt_v1.4.0",
+            prompt_version="project_style_sheet_prompt_v1.5.0",
             dry_run_response=_DRY_RUN_RESPONSE,
             metadata={
                 "agent": "ProjectStyleSheetService",
@@ -247,12 +247,14 @@ class ProjectStyleSheetService:
             for label, hint in (
                 (
                     "ART_STYLE",
-                    "the drawing or rendering MEDIUM every clip must keep, taken from the "
-                    "style brief's look when it gives one (for example 'hand-inked anime "
-                    "graphic-novel illustration, heavy linework, flat shading'): medium, "
-                    "line and shading only, no story and no colours. For an illustrated, "
-                    "animated or painted look always end with 'never photorealistic'. NONE "
-                    "when the video is live-action or photographic or no medium is given",
+                    "the visual MEDIUM every clip must keep, taken ONLY from the style brief "
+                    "and in its own terms - never a medium it does not name. For a "
+                    "photographic, photorealistic, cinematic or live-action video say that, "
+                    "e.g. 'photorealistic live-action footage, real textures and natural "
+                    "light, never animated or illustrated'. For a drawn, animated or painted "
+                    "video name that medium with its line and shading and end with 'never "
+                    "photorealistic'. Medium only, no story and no colours. NONE when the "
+                    "brief names no medium",
                 ),
                 (
                     "SETTING",

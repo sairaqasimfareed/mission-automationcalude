@@ -400,7 +400,7 @@ def test_the_camera_line_keeps_movement_contrast_instead_of_averaging_it_to_slow
     assert "never describe the whole video as static, slow or deliberate" in prompt
     assert "keep that contrast in a few words" in prompt
     assert "The one exception is CAMERA" in prompt
-    assert llm.requests[0].prompt_version == "project_style_sheet_prompt_v1.4.0"
+    assert llm.requests[0].prompt_version == "project_style_sheet_prompt_v1.5.0"
 
 
 # ------------------------------------------------------------------ art style (2026-11-17)
@@ -412,9 +412,17 @@ def test_the_drafting_prompt_asks_for_the_art_style_medium() -> None:
     service.draft(_cameroon_job())
 
     prompt = llm.requests[0].prompt
-    assert "ART_STYLE: <the drawing or rendering MEDIUM every clip must keep" in prompt
-    assert "always end with 'never photorealistic'" in prompt
-    assert "NONE when the video is live-action or photographic" in prompt
+    assert "ART_STYLE: <the visual MEDIUM every clip must keep" in prompt
+    assert "never a medium it does not name" in prompt
+    # a photorealistic brief gets its own words, not an empty box or a drawn style
+    assert (
+        "'photorealistic live-action footage, real textures and natural light" in prompt
+    )
+    assert "end with 'never photorealistic'" in prompt
+    assert "NONE when the brief names no medium" in prompt
+    assert "anime" not in prompt.split("ART_STYLE:")[1].split("SETTING:")[0].replace(
+        "animated", ""
+    )
 
 
 def test_a_drafted_art_style_is_read_into_the_look() -> None:

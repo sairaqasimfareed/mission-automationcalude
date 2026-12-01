@@ -109,4 +109,17 @@ def test_the_brief_says_a_different_palette_is_only_a_colour_grade() -> None:
     text = visual_direction("genre.horror", "Warm sepia for flashbacks.")
 
     assert "colour GRADE of the same look" in text
-    assert "same drawing style" in text
+    assert "keep the same visual medium as the brief states it" in text
+
+
+def test_a_photorealistic_brief_is_never_told_it_is_a_drawn_video() -> None:
+    # Live, 2026-12-01: the sentence after every brief said "keep the same drawing style, line quality", so a
+    # photorealistic project's prompts gained "2D" wording.
+    from src.services.genre_visual_mood import visual_direction
+
+    text = visual_direction("genre.documentary", "Photorealistic live-action footage.")
+    added = text.split("Photorealistic live-action footage.")[1]
+
+    assert "drawing style" not in added and "line quality" not in added
+    assert "photographic footage stays photographic" in added
+    assert "never turn one into the other" in added

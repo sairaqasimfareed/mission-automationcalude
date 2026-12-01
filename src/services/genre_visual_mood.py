@@ -112,8 +112,12 @@ def visual_direction(genre_id: str, style_brief: str = "") -> str:
         "STYLE BRIEF FROM THE OPERATOR - binding for this whole video; follow it, and where it differs "
         f"from the genre direction it wins: {brief} "
         "A different palette for one kind of scene (a flashback, a night scene, a verdict) is only a "
-        "colour GRADE of the same look: keep the same drawing style, line quality, contrast, "
-        "shadows and framing, and change only the colour."
+        # Live, 2026-12-01: this sentence said "keep the same drawing style, line quality" for EVERY
+        # brief, so a photorealistic one was told it was a drawn video and prompts gained "2D" wording.
+        "colour GRADE of the same look: keep the same visual medium as the brief states it "
+        "(photographic footage stays photographic, a drawn or animated look stays drawn - never "
+        "turn one into the other), the same contrast, shadows and framing, and change only the "
+        "colour."
     )
 
     return direction + "\n\n" + brief_block if direction else brief_block
