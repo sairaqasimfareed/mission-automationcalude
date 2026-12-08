@@ -234,12 +234,38 @@ def test_generate_all_follows_the_projects_provider_for_unassigned_scenes() -> N
     assert flow.generate_one_calls == [2]
 
 
-def test_generate_one_raises_a_clear_error_for_an_unregistered_preference() -> None:
-    dispatch, _, _ = _dispatch()
-    job = _job(_scene(1, preferred_profile_id="ghost.account"))
+def test_a_scene_pinned_to_an_account_that_no_longer_exists_uses_the_automatic_choice() -> (
+    None
+):
+    # Live, 2026-12-08: "Scene 3's preferred account '6789' is not registered." stopped the run.
+    dispatch, flow, muse = _dispatch()
+    scene = _scene(1, preferred_profile_id="ghost.account")
+    job = _job(scene)
 
-    with pytest.raises(ValueError, match="is not registered"):
-        dispatch.generate_one(job, 1)
+    dispatch.generate_one(job, 1)
+
+    assert scene.preferred_profile_id is None
+    assert flow.generate_one_calls == [1] and muse.generate_one_calls == []
+    assert job.warnings == [
+        "Scene 1 was set to the account 'ghost.account', which is not registered any "
+        "more, so the automatic account choice is used."
+    ]
+
+
+def test_every_scene_holding_a_stale_pin_is_cleared_in_one_run() -> None:
+    dispatch, flow, muse = _dispatch()
+    job = _job(
+        _scene(1, preferred_profile_id="ghost.account"),
+        _scene(2, preferred_profile_id="muse.primary"),
+        _scene(3, preferred_profile_id="ghost.account"),
+    )
+
+    dispatch.generate_all(job)
+
+    assert [s.preferred_profile_id for s in job.scenes] == [None, "muse.primary", None]
+    assert flow.generate_one_calls == [1, 3]
+    assert muse.generate_one_calls == [2]
+    assert len(job.warnings) == 2
 
 
 def test_generate_one_raises_for_an_unknown_scene() -> None:

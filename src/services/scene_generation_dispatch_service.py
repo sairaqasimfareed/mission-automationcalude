@@ -212,10 +212,17 @@ class SceneGenerationDispatchService:
             try:
                 self._registry.get(scene.preferred_profile_id)
             except KeyError:
-                raise ValueError(
-                    f"Scene {scene.scene_number}'s preferred account "
-                    f"'{scene.preferred_profile_id}' is not registered."
-                ) from None
+                # An account that no longer exists cannot be what the operator wants, and refusing left the
+                # run stuck on a pin they could not see (live, 2026-12-08: "Scene 3's preferred account
+                # '6789' is not registered", with "Auto" showing). The pin is dropped, said once in the
+                # project's warnings, and the scene follows the automatic choice. A REGISTERED account that
+                # is unusable is still refused by the router: that choice is real.
+                stale = scene.preferred_profile_id
+                scene.preferred_profile_id = None
+                job.warnings.append(
+                    f"Scene {scene.scene_number} was set to the account '{stale}', which is not "
+                    "registered any more, so the automatic account choice is used."
+                )
 
         provider = resolve_scene_video_provider(
             job, scene, self._provider_name_for_profile
