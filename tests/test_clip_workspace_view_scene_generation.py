@@ -952,3 +952,52 @@ def test_a_scene_stuck_on_a_login_can_also_be_abandoned_to_use_another_account(
 
     assert service.abandon_stuck_attempt_calls == [(1, False)]
     assert service.retry_scene_after_auth_calls == []
+
+
+def test_a_scene_pinned_to_an_account_that_no_longer_exists_shows_the_pin_and_a_warning(
+    qapp: QApplication,
+) -> None:
+    # Live, 2026-12-08: "Scene 3's preferred account '6789' is not registered." while the list showed "Auto".
+    from PySide6.QtWidgets import QLabel
+
+    job = _job(1)
+    job.scenes[0].preferred_profile_id = "6789"
+    view = _build_view(
+        job,
+        service=_FakeSceneVideoGenerationService(),
+        provider_registry=_registry_with_both_providers(),
+    )
+
+    scene_combo = _find_combos(view)[1]
+    shown = [label.text() for label in view.findChildren(QLabel)]
+
+    assert scene_combo.currentData() == "6789"
+    assert "not available" in scene_combo.currentText()
+    assert any("'6789', which is not registered any more" in text for text in shown)
+
+    # choosing Auto clears the pin
+    scene_combo.setCurrentIndex(scene_combo.findData(None))
+
+    assert job.scenes[0].preferred_profile_id is None
+
+
+def test_a_scene_pinned_to_a_registered_account_shows_that_account_and_no_warning(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    job = _job(1)
+    job.scenes[0].preferred_profile_id = "muse.primary"
+    view = _build_view(
+        job,
+        service=_FakeSceneVideoGenerationService(),
+        provider_registry=_registry_with_both_providers(),
+    )
+
+    scene_combo = _find_combos(view)[1]
+
+    assert scene_combo.currentData() == "muse.primary"
+    assert "not available" not in scene_combo.currentText()
+    assert not any(
+        "not registered any more" in label.text() for label in view.findChildren(QLabel)
+    )

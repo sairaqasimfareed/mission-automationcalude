@@ -1999,8 +1999,9 @@ class ClipWorkspaceView(QWidget):
         ]
 
     def _pinned_to_other_provider_note(self, job: VideoJob, scene: Scene) -> str | None:
-        """A scene set to one account keeps using that account's provider whatever the project's
-        provider is - say so, since the project setting alone does not move it."""
+        """A note for a scene whose chosen account causes trouble: it keeps using that account's provider
+        whatever the project's provider is (the project setting alone does not move it), or the account it
+        names is not registered any more."""
 
         if scene.preferred_profile_id is None or self._provider_registry is None:
             return None
@@ -2008,7 +2009,11 @@ class ClipWorkspaceView(QWidget):
         try:
             profile = self._provider_registry.get(scene.preferred_profile_id)
         except KeyError:
-            return None
+            return (
+                f"This scene is set to the account '{scene.preferred_profile_id}', which is not "
+                "registered any more (it was deleted or renamed), so it cannot be generated. Choose "
+                "Auto in the list, or another account."
+            )
 
         pinned_is_muse = profile.provider_name.strip().lower() == "muse"
 
@@ -2056,8 +2061,18 @@ class ClipWorkspaceView(QWidget):
         if selected_profile_id is not None:
             index = combo.findData(selected_profile_id)
 
-            if index >= 0:
-                combo.setCurrentIndex(index)
+            if index < 0:
+                # The scene is pinned to an account the list no longer has (deleted, or switched off). It
+                # used to show "Auto" while the scene still held the pin, so Generate failed with "preferred
+                # account ... is not registered" and nothing on screen said why (live, 2026-12-08). The pin is
+                # shown as it is; choosing "Auto" clears it.
+                combo.addItem(
+                    f"{selected_profile_id} - not available (removed or switched off)",
+                    selected_profile_id,
+                )
+                index = combo.count() - 1
+
+            combo.setCurrentIndex(index)
 
     def _add_graphic_treatment_row(
         self, row_layout: QVBoxLayout, job: VideoJob, scene: Scene
