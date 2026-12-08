@@ -1342,7 +1342,25 @@ class ClipWorkspaceView(QWidget):
                 else None
             )
 
+            # A scene stuck waiting for a login also needs a way OUT: "Retry after login" resumes the
+            # attempt on the account that asked for it, so a scene whose account was changed or whose login
+            # cannot be fixed stayed pointed at the old account (live, 2026-12-08, another machine). The
+            # attempt never started generating, so dropping it is safe and the scene can be generated again
+            # with another account.
+            abandon_auth_button: QPushButton | None = None
+
             if stuck_on_auth is not None:
+                abandon_auth_button = button("Abandon attempt", variant="danger")
+                abandon_auth_button.setEnabled(not is_generating)
+                abandon_auth_button.setToolTip(
+                    "Drop this stuck attempt (it never started generating) so the scene can be "
+                    "generated again - for example with another account."
+                )
+                abandon_auth_button.clicked.connect(
+                    lambda checked=False, number=scene.scene_number: (
+                        self._handle_abandon_stuck_attempt(number)
+                    )
+                )
                 primary_button = button("Retry after login", variant="primary")
                 primary_button.setEnabled(not is_generating)
                 primary_button.clicked.connect(
@@ -1500,6 +1518,7 @@ class ClipWorkspaceView(QWidget):
             row_layout.addLayout(
                 row(
                     primary_button,
+                    *([abandon_auth_button] if abandon_auth_button else []),
                     *([use_generated_button] if use_generated_button else []),
                     upload_button,
                     remove_button,

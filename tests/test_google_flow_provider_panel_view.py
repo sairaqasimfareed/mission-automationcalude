@@ -717,3 +717,34 @@ def test_set_flow_confirmation_never_reports_a_failure(qapp: QApplication) -> No
         view._handle_set_flow_confirmation_never_clicked()  # noqa: SLF001
 
     assert "Could not change" in view._status.text()  # noqa: SLF001
+
+
+def test_a_muse_account_is_not_listed_among_the_flow_accounts(
+    qapp: QApplication,
+) -> None:
+    # Live, 2026-12-08 (another machine): a Muse account added in the app also showed in the Google Flow window.
+    # Both providers are EXTERNAL_UI_VIDEO accounts; only the provider name tells them apart.
+    from src.models.provider_profile_management import ProviderProfileUpsertCommand
+
+    service = _management_service()
+
+    for profile_id, name, provider in (
+        ("flow.one", "Flow One", "Google Flow"),
+        ("muse.one", "Muse One", "Muse"),
+    ):
+        service.upsert_profile(
+            ProviderProfileUpsertCommand(
+                profile_id=profile_id,
+                display_name=name,
+                provider_name=provider,
+                category=ProviderCategory.EXTERNAL_UI_VIDEO,
+                enabled=False,
+                browser_profile_reference=f"profiles/{profile_id}",
+            )
+        )
+
+    view = _view(qapp, service=service)
+    view.refresh()
+
+    assert [p.profile_id for p in view._profiles] == ["flow.one"]  # noqa: SLF001
+    assert view._list.count() == 1  # noqa: SLF001

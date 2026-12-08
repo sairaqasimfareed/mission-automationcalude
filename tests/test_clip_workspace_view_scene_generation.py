@@ -764,11 +764,12 @@ def test_shows_retry_after_login_for_a_scene_stuck_on_muse_auth_required(
     assert buttons_by_text.count("Generate") == 1  # scene 2, untouched
 
 
-def test_abandon_attempt_never_shown_for_a_scene_stuck_on_auth_required(
+def test_a_scene_stuck_on_auth_required_keeps_retry_after_login_as_its_main_action(
     qapp: QApplication,
 ) -> None:
-    """AUTH_REQUIRED already has its own real recovery path - it must
-    keep showing "Retry after login", not "Abandon attempt"."""
+    """AUTH_REQUIRED keeps "Retry after login" as its main recovery. It used to be the ONLY one, which left a
+    scene pointed at its old account when the operator switched accounts (live, 2026-12-08), so "Abandon
+    attempt" now sits beside it."""
 
     job = _job(1)
     job.flow_generation_attempts = [_stuck_attempt(1)]
@@ -778,7 +779,10 @@ def test_abandon_attempt_never_shown_for_a_scene_stuck_on_auth_required(
     buttons_by_text = [b.text() for b in _find_buttons(view)]
 
     assert "Retry after login" in buttons_by_text
-    assert "Abandon attempt" not in buttons_by_text
+    assert "Abandon attempt" in buttons_by_text
+    assert buttons_by_text.index("Retry after login") < buttons_by_text.index(
+        "Abandon attempt"
+    )
 
 
 def test_clicking_abandon_attempt_clears_the_stuck_scene(qapp: QApplication) -> None:
@@ -926,3 +930,25 @@ def test_generate_all_passes_the_chosen_account_as_forced_profile_id(
         qapp.processEvents()
 
     assert service.generate_all_forced_profile_id == "muse.primary"
+
+
+def test_a_scene_stuck_on_a_login_can_also_be_abandoned_to_use_another_account(
+    qapp: QApplication,
+) -> None:
+    # Live, 2026-12-08 (another machine): after switching accounts the scene kept showing the old account's
+    # error, because "Retry after login" resumes the OLD account's attempt and was the only button.
+    job = _job(1, 2)
+    job.flow_generation_attempts = [_stuck_attempt(1)]
+    service = _FakeSceneVideoGenerationService()
+    view = _build_view(job, service=service)
+
+    texts = [b.text() for b in _find_buttons(view)]
+
+    assert texts.count("Retry after login") == 1
+    assert texts.count("Abandon attempt") == 1  # only the stuck scene has it
+    assert texts.count("Generate") == 1
+
+    next(b for b in _find_buttons(view) if b.text() == "Abandon attempt").click()
+
+    assert service.abandon_stuck_attempt_calls == [(1, False)]
+    assert service.retry_scene_after_auth_calls == []

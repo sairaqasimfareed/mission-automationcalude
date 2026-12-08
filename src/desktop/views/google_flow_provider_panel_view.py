@@ -231,6 +231,9 @@ class GoogleFlowProviderPanelView(QWidget):
             profile
             for profile in self._service.list_profiles()
             if profile.category == ProviderCategory.EXTERNAL_UI_VIDEO
+            # Muse accounts share this category: without the name check every Muse account also appeared
+            # here (live, 2026-12-08), where Open Login and Check Connection would open Flow for it.
+            and profile.provider_name == "Google Flow"
         ]
 
         self._list.blockSignals(True)

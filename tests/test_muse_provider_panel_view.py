@@ -338,3 +338,29 @@ def test_delete_removes_the_account(qapp: QApplication) -> None:
         view._handle_delete_clicked()  # noqa: SLF001
 
     assert service.list_profiles() == []
+
+
+def test_a_flow_account_is_not_listed_among_the_muse_accounts(
+    qapp: QApplication,
+) -> None:
+    service = _management_service()
+
+    for profile_id, name, provider in (
+        ("flow.one", "Flow One", "Google Flow"),
+        ("muse.one", "Muse One", "Muse"),
+    ):
+        service.upsert_profile(
+            ProviderProfileUpsertCommand(
+                profile_id=profile_id,
+                display_name=name,
+                provider_name=provider,
+                category=ProviderCategory.EXTERNAL_UI_VIDEO,
+                enabled=False,
+                browser_profile_reference=f"profiles/{profile_id}",
+            )
+        )
+
+    view = _view(qapp, service=service)
+    view.refresh()
+
+    assert [p.profile_id for p in view._profiles] == ["muse.one"]  # noqa: SLF001
