@@ -145,7 +145,7 @@ def _bulk_assign_button(view: ClipWorkspaceView) -> QPushButton:
     matches = [
         button
         for button in view.findChildren(QPushButton)
-        if "selected scene" in button.text()
+        if button.text().startswith("Assign stock footage")
     ]
 
     return matches[-1]

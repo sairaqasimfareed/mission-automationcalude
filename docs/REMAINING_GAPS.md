@@ -1128,3 +1128,11 @@ ElevenLabs credits; ElevenLabs was at zero on 2026-10-07).
 - **Duplicate identities in the continuity bible (2026-10-22):** Salem's bible had "Bridget Bishop" three times (only one with a picture). Lookups by name now prefer the one with a picture, but the extraction that creates the duplicates was not investigated, and the Content tab still lists each duplicate as its own character.
 
 - **No check that the rendered picture matches the audio length (2026-10-23):** a render whose video stream is far shorter than its audio (11 s vs 104 s on Salem) is reported as finished. A post-render probe that fails (or at least warns) when the two differ by more than a few seconds would have caught it at once.
+
+## Stock footage: follow-ups after the source planner and ranking (2026-12-09)
+
+Built since (2026-12-09): the short-clip slowdown/held frame, the download playability check and the footage credits in the description (audio stripping was never needed). Still not built:
+- Pick which part of a long stock clip is used (today the start is kept and the rest trimmed).
+- The stock search request can carry orientation and a minimum length; the scene search does not send them (ranking does the filtering after the fact).
+- Colour/frame-rate consistency across stock and AI clips; per-search caching to protect free-plan search limits.
+- Nothing matches on the picture itself, only on the words the provider reports.

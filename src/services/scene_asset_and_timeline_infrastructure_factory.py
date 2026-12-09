@@ -31,6 +31,7 @@ from src.services.scene_asset_workflow_service import SceneAssetWorkflowService
 from src.services.stock_acquisition_service import StockAcquisitionService
 from src.services.stock_asset_storage_service import StockAssetStorageService
 from src.services.stock_download_service import StockDownloadService
+from src.services.stock_file_check import check_stock_file
 from src.services.stock_search_service import StockProviderAdapter, StockSearchService
 from src.services.visual_asset_router import VisualAssetRouter
 
@@ -108,6 +109,13 @@ class SceneAssetAndTimelineInfrastructureFactory:
                                 None
                                 if self._stock_search_providers
                                 else dry_run_stock_download_opener
+                            ),
+                            # Real downloads are checked to play; the dry-run opener's placeholder bytes
+                            # are not a real video, so they are not.
+                            file_check=(
+                                check_stock_file
+                                if self._stock_search_providers
+                                else None
                             ),
                         ),
                         storage_service=StockAssetStorageService(

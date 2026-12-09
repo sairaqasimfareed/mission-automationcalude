@@ -29,6 +29,7 @@ from src.services.seo.seo_title_scoring_service import (
     SEOTitleScoringService,
 )
 from src.services.seo.seo_validation_service import SEOValidationService
+from src.services.stock_attribution_service import append_footage_credits
 
 _SEO_PACKAGE_PROMPT_VERSION = "seo_package_v1.0.0"
 
@@ -153,6 +154,16 @@ class SEOPackageService:
         description = self.description_generation_service.generate(
             context,
             selected_title=best_candidate.text,
+        )
+
+        # Stock clips whose source asks for credit are credited in the description (shortening the
+        # description's own text, never the credits, when the platform's length limit is tight).
+        description = append_footage_credits(
+            description,
+            job,
+            max_length=self.platform_metadata_service.constraints_for(
+                context.platform
+            ).max_description_length,
         )
 
         keywords = self.keyword_generation_service.generate(context)

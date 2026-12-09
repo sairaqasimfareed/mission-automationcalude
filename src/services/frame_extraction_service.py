@@ -206,6 +206,61 @@ class FrameExtractionService:
 
         return str(destination.resolve())
 
+    def slow_to_duration(
+        self,
+        *,
+        video_path: str,
+        source_duration_seconds: float,
+        target_duration_seconds: float,
+        output_path: str,
+    ) -> str:
+        """
+        Make a copy of a clip played slower so it lasts target_duration_seconds (a clip too short for its
+        scene). Only the speed changes; the original file is untouched and the copy has no sound.
+        """
+
+        if (
+            source_duration_seconds <= 0.0
+            or target_duration_seconds <= source_duration_seconds
+        ):
+            raise ValueError("Slowing needs a target longer than the clip.")
+
+        destination = Path(output_path)
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+
+        factor = target_duration_seconds / source_duration_seconds
+
+        command = [
+            self._ffmpeg_path,
+            "-y",
+            "-i",
+            str(Path(video_path).resolve()),
+            "-vf",
+            f"setpts=PTS*{factor:.5f}",
+            "-t",
+            f"{target_duration_seconds:.3f}",
+            "-an",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            str(destination.resolve()),
+        ]
+
+        self._runner(command)
+
+        if not destination.exists():
+            raise RuntimeError(
+                f"ffmpeg reported success but no slowed file was written to {destination}."
+            )
+
+        return str(destination.resolve())
+
     def trim_to_duration(
         self,
         *,

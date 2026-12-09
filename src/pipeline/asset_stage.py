@@ -180,6 +180,7 @@ class AssetPipelineStage(BasePipelineStage):
             scenes=scenes,
             clips=context.job.video_clips,
             hold_seconds=lead_in_seconds(context.job),
+            fixes=context.job.clip_length_fixes,
         )
 
         context.job.video_clips = reconciliation.clips

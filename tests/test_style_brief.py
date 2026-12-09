@@ -44,7 +44,9 @@ def test_a_genre_with_no_direction_still_carries_the_brief() -> None:
 def test_a_very_long_brief_is_cut_to_the_supported_length() -> None:
     text = visual_direction("genre.default", "word " * 5000)
 
-    assert len(text) < 6400
+    # The brief itself is cut to 6000 characters; the fixed wording around it is a few hundred more.
+    assert len(text) < 6700
+    assert text.count("word") < 5000
 
 
 def test_saving_trims_and_caps_the_brief() -> None:

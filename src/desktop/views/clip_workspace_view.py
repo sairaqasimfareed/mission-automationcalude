@@ -1,6 +1,6 @@
 ﻿from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from uuid import UUID
 
@@ -28,6 +28,7 @@ from src.desktop.notifications import begin_busy, end_busy, notify_success
 from src.desktop.recovery_dialog import show_recoverable_error
 from src.desktop.scroll_preservation import keep_scroll_on_refresh
 from src.desktop.views.reference_candidates_dialog import ReferenceCandidatesDialog
+from src.desktop.views.stock_candidates_dialog import StockCandidatesDialog
 from src.desktop.widgets import (
     ExpandableList,
     badge,
@@ -39,6 +40,7 @@ from src.desktop.widgets import (
     status_label,
     subheading,
 )
+from src.models.asset_state import AssetCandidate
 from src.models.bulk_clip_ingestion import BulkClipIngestionEntryStatus
 from src.models.bulk_stock_assignment import BulkStockAssignmentEntryStatus
 from src.models.clip_attachment_verification import (
@@ -49,16 +51,19 @@ from src.models.clip_attachment_verification import (
     SceneClipVerification,
     SceneReferenceStatus,
 )
+from src.models.clip_length_fix import ClipLengthFix
 from src.models.google_flow_generation import (
     GoogleFlowGenerationAttempt,
     GoogleFlowGenerationState,
     is_terminal_state,
 )
+from src.models.media_strategy import SceneSourceType
 from src.models.muse_generation import MuseGenerationAttempt, MuseGenerationState
 from src.models.muse_generation import is_terminal_state as muse_is_terminal_state
 from src.models.provider_profile import ProviderCategory
 from src.models.scene import Scene
 from src.models.scene_completeness import SceneCompletenessStatus
+from src.models.source_suggestion import SceneSourceSuggestion, SuggestedSource
 from src.models.video_clip import VideoClip
 from src.models.video_job import VideoJob
 from src.models.video_provider import VideoProvider
@@ -71,6 +76,11 @@ from src.services.clip_attachment_verification_service import (
 from src.services.clip_color_matching_service import (
     ClipColorMatchingService,
     ColorMatchingReport,
+)
+from src.services.clip_length_fix import (
+    SHORT_TOLERANCE_SECONDS,
+    fix_options,
+    needed_clip_seconds,
 )
 from src.services.google_flow_generation_orchestrator_service import (
     GoogleFlowAttemptCreditSensitiveError,
@@ -103,6 +113,10 @@ from src.services.scene_prompt_export_service import ScenePromptExportService
 from src.services.scene_reference_override import uploaded_references
 from src.services.scene_reference_service import SceneReferenceService
 from src.services.scene_visual_treatment import is_graphic_scene
+from src.services.source_planning_service import (
+    SourcePlanningService,
+    scene_source_hash,
+)
 from src.services.split_scene_parts import (
     generated_parts_available,
     planned_part_count,
@@ -121,6 +135,15 @@ _LEFT = Qt.AlignmentFlag.AlignLeft
 _CLIP_CHECK_PROBLEM_ROWS_VISIBLE = 10
 _CLIP_CHECK_OK_ROWS_VISIBLE = 3
 _SCENE_ROWS_VISIBLE = 15
+
+# Clips that come from a file (not AI-made, which are sized to the voice when generated) and so can be short.
+_FIXABLE_SOURCES = frozenset(
+    {
+        SceneSourceType.STOCK_FOOTAGE,
+        SceneSourceType.MANUAL_UPLOAD,
+        SceneSourceType.LOCAL_LIBRARY,
+    }
+)
 
 # Reference problems are shown on the reference's own line (with its picture),
 # so their issue messages are not repeated below it.
@@ -288,6 +311,39 @@ class _ClipVerificationWorker(QObject):
         self.finished.emit(report)
 
 
+class _SourcePlanWorker(QObject):
+    """Plans the clip sources (stock or AI) off the Qt main thread: it asks the AI and searches the stock
+    sites. Works on a deep copy; the advice is brought back onto the real job on the GUI thread.
+    """
+
+    finished = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self,
+        *,
+        service: SourcePlanningService,
+        job: VideoJob,
+        scene_numbers: list[int] | None,
+    ) -> None:
+        super().__init__()
+
+        self._service = service
+        self._job = job
+        self._scene_numbers = scene_numbers
+        self.job_id = job.id
+
+    def run(self) -> None:
+        try:
+            suggestions = self._service.suggest(self._job, self._scene_numbers)
+        except Exception as error:  # noqa: BLE001 - reported to the UI thread
+            self.failed.emit(str(error))
+
+            return
+
+        self.finished.emit(suggestions)
+
+
 class _ReferenceRefreshWorker(QObject):
     """Re-picks the references off the Qt main thread (it decodes and scores frames
     of every generated clip). Works on a deep copy; the result is brought back onto
@@ -417,6 +473,9 @@ class ClipWorkspaceView(QWidget):
         reference_refresh_service: ReferenceRefreshService | None = None,
         recompile_prompts: Callable[[VideoJob], object] | None = None,
         scene_reference_service: SceneReferenceService | None = None,
+        source_planning_service_factory: (
+            Callable[[], SourcePlanningService] | None
+        ) = None,
     ) -> None:
         super().__init__()
 
@@ -456,6 +515,12 @@ class ClipWorkspaceView(QWidget):
         self._matching_job_ids: set[UUID] = set()
         self._match_threads: dict[UUID, tuple[QThread, _ColorMatchWorker]] = {}
         self._match_notices: dict[UUID, tuple[str, str]] = {}
+        # The source planner (stock or AI per scene). A factory, so the stock accounts the operator has set up
+        # at the moment of the click are the ones searched.
+        self._source_planning_service_factory = source_planning_service_factory
+        self._planning_job_ids: set[UUID] = set()
+        self._planning_threads: dict[UUID, tuple[QThread, _SourcePlanWorker]] = {}
+        self._planning_notices: dict[UUID, tuple[str, str]] = {}
         self._refreshing_job_ids: set[UUID] = set()
         self._refresh_threads: dict[UUID, tuple[QThread, _ReferenceRefreshWorker]] = {}
         # What the last refresh did, shown under the buttons. Feedback about an
@@ -2557,6 +2622,7 @@ class ClipWorkspaceView(QWidget):
         layout.addWidget(bulk_assign_button, alignment=_LEFT)
 
         clips_by_scene = {clip.scene_number: clip for clip in job.video_clips}
+        self._add_source_planning_controls(layout, job, clips_by_scene)
         scene_rows: list[QWidget] = []
 
         for scene in job.scenes:
@@ -2591,6 +2657,8 @@ class ClipWorkspaceView(QWidget):
                     small_muted("No resolved clip yet - see Render Workspace.")
                 )
 
+            self._add_scene_source_line(row_layout, job, scene.scene_number, clip)
+            self._add_short_clip_fix_line(row_layout, job, scene, clip)
             scene_rows.append(row)
 
         layout.addWidget(
@@ -2857,7 +2925,10 @@ class ClipWorkspaceView(QWidget):
         if job is None or not self._selected_scene_numbers:
             return
 
-        scene_numbers = sorted(self._selected_scene_numbers)
+        self._assign_stock(job, sorted(self._selected_scene_numbers))
+
+    def _assign_stock(self, job: VideoJob, scene_numbers: list[int]) -> None:
+        self._apply_planned_queries(job, scene_numbers)
 
         try:
             result = self._bulk_stock_assignment_service.assign(
@@ -2867,7 +2938,7 @@ class ClipWorkspaceView(QWidget):
             self._record_error(
                 job,
                 f"Bulk stock assignment failed: {error}",
-                on_retry=self._handle_bulk_assign_stock,
+                on_retry=lambda: self._assign_stock(job, scene_numbers),
             )
 
             return
@@ -2888,12 +2959,491 @@ class ClipWorkspaceView(QWidget):
             summary_lines.append("Issues:")
             summary_lines.extend(problem_entries)
 
+        review_entries = [
+            f"- Scene {entry.scene_number}: {entry.review_note}"
+            for entry in result.review_entries
+        ]
+
+        if review_entries:
+            summary_lines.append("")
+            summary_lines.append(
+                "Assigned, but worth a look (use Choose stock... on the scene to pick another):"
+            )
+            summary_lines.extend(review_entries)
+
         QMessageBox.information(
             self, "Bulk stock assignment complete", "\n".join(summary_lines)
         )
 
-        self._selected_scene_numbers.clear()
+        self._selected_scene_numbers -= set(scene_numbers)
         self._on_change()
+
+    # ------------------------------------------------------------------------- source planner
+
+    def _current_suggestion(
+        self, job: VideoJob, scene_number: int
+    ) -> SceneSourceSuggestion | None:
+        return job.source_plan.current_for(
+            scene_number, scene_source_hash(job, scene_number)
+        )
+
+    def _stock_suggested_scene_numbers(
+        self, job: VideoJob, clips_by_scene: Mapping[int, object]
+    ) -> list[int]:
+        """Scenes advised as stock that have no clip yet (a scene that already has one is never offered for
+        replacement here)."""
+
+        found: list[int] = []
+
+        for scene in job.scenes:
+            suggestion = self._current_suggestion(job, scene.scene_number)
+
+            if (
+                suggestion is not None
+                and suggestion.source == SuggestedSource.STOCK
+                and scene.scene_number not in clips_by_scene
+            ):
+                found.append(scene.scene_number)
+
+        return found
+
+    def _add_source_planning_controls(
+        self, layout: QVBoxLayout, job: VideoJob, clips_by_scene: Mapping[int, object]
+    ) -> None:
+        planning = job.id in self._planning_job_ids
+        suggest_all = button(
+            "Suggesting sources..." if planning else "Suggest sources for all scenes",
+            icon_name="clapper",
+        )
+        suggest_all.setEnabled(
+            not planning and self._source_planning_service_factory is not None
+        )
+        suggest_all.clicked.connect(
+            lambda checked=False: self._handle_suggest_sources(None)
+        )
+
+        stock_scenes = self._stock_suggested_scene_numbers(job, clips_by_scene)
+        select_stock = button(
+            f"Select the {len(stock_scenes)} scene(s) suggested as stock"
+        )
+        select_stock.setEnabled(bool(stock_scenes) and not planning)
+        select_stock.clicked.connect(
+            lambda checked=False: self._handle_select_stock_suggested()
+        )
+        selected = sorted(self._selected_scene_numbers)
+        suggest_selected = button(
+            f"Suggest sources for {len(selected)} selected scene(s)",
+            icon_name="clapper",
+        )
+        suggest_selected.setEnabled(
+            bool(selected)
+            and not planning
+            and self._source_planning_service_factory is not None
+        )
+        suggest_selected.clicked.connect(
+            lambda checked=False: self._handle_suggest_sources(
+                sorted(self._selected_scene_numbers)
+            )
+        )
+        layout.addLayout(row(suggest_all, suggest_selected, select_stock))
+
+        counts = {source: 0 for source in SuggestedSource}
+
+        for scene in job.scenes:
+            suggestion = self._current_suggestion(job, scene.scene_number)
+
+            if suggestion is not None:
+                counts[suggestion.source] += 1
+
+        if any(counts.values()):
+            layout.addWidget(
+                small_muted(
+                    f"Suggested: {counts[SuggestedSource.STOCK]} can use stock, "
+                    f"{counts[SuggestedSource.AI]} need an AI clip, "
+                    f"{counts[SuggestedSource.EITHER]} could be either. "
+                    "Advice only - nothing is assigned until you choose."
+                )
+            )
+
+        if self._source_planning_service_factory is None:
+            layout.addWidget(
+                small_muted("Source suggestions are not available in this install.")
+            )
+
+        notice = self._planning_notices.get(job.id)
+
+        if notice is not None:
+            layout.addWidget(status_label(notice[0], role=notice[1]))
+
+    def _add_scene_source_line(
+        self, row_layout: QVBoxLayout, job: VideoJob, scene_number: int, clip: object
+    ) -> None:
+        planning = job.id in self._planning_job_ids
+        suggestion = self._current_suggestion(job, scene_number)
+        stale = suggestion is None and job.source_plan.suggestion_for(scene_number)
+        buttons: list[QWidget] = []
+
+        if suggestion is None:
+            text = (
+                "Source suggestion is out of date - this scene changed."
+                if stale
+                else "No source suggestion yet."
+            )
+            role = "warning" if stale else "muted"
+        else:
+            text, role = self._source_line_text(suggestion)
+
+        label = status_label(text, role=role) if role != "muted" else small_muted(text)
+        label.setWordWrap(True)
+
+        suggest_button = button(
+            (
+                "Suggest again"
+                if job.source_plan.suggestion_for(scene_number)
+                else "Suggest source"
+            ),
+            variant="ghost",
+        )
+        suggest_button.setEnabled(
+            not planning and self._source_planning_service_factory is not None
+        )
+        suggest_button.clicked.connect(
+            lambda checked=False, number=scene_number: self._handle_suggest_sources(
+                [number]
+            )
+        )
+        buttons.append(suggest_button)
+
+        choose_stock = button("Choose stock...", variant="ghost")
+        choose_stock.setEnabled(not planning)
+        choose_stock.clicked.connect(
+            lambda checked=False, number=scene_number: self._handle_choose_stock(number)
+        )
+        buttons.append(choose_stock)
+
+        if (
+            suggestion is not None
+            and suggestion.source != SuggestedSource.AI
+            and clip is None
+        ):
+            use_stock = button("Use stock", variant="ghost")
+            use_stock.setEnabled(not planning)
+            use_stock.clicked.connect(
+                lambda checked=False, number=scene_number: self._assign_stock(
+                    job, [number]
+                )
+            )
+            buttons.append(use_stock)
+
+        row_layout.addWidget(label)
+        row_layout.addLayout(row(*buttons))
+
+    @staticmethod
+    def _source_line_text(suggestion: SceneSourceSuggestion) -> tuple[str, str]:
+        if suggestion.source == SuggestedSource.AI:
+            return (
+                f"Suggested: AI clip. {suggestion.reason}",
+                "warning" if suggestion.style_mismatch else "muted",
+            )
+
+        word = "stock" if suggestion.source == SuggestedSource.STOCK else "stock or AI"
+
+        if suggestion.checked and suggestion.stock_match_count is not None:
+            found = (
+                f"{suggestion.stock_match_count} matches for '{suggestion.best_query}'"
+            )
+        elif suggestion.best_query:
+            found = f"search '{suggestion.best_query}' - availability not checked"
+        else:
+            found = "availability not checked"
+
+        return f"Suggested: {word} - {found}. {suggestion.reason}", "success"
+
+    def _apply_planned_queries(self, job: VideoJob, scene_numbers: list[int]) -> None:
+        """Search stock with the planner's short phrase instead of the long visual prompt. Never overwrites a
+        search text the operator typed themselves (anything other than empty or the scene's own visual prompt).
+        """
+
+        for scene in job.scenes:
+            if scene.scene_number not in scene_numbers:
+                continue
+
+            suggestion = self._current_suggestion(job, scene.scene_number)
+
+            if (
+                suggestion is None
+                or suggestion.source == SuggestedSource.AI
+                or not suggestion.best_query
+            ):
+                continue
+
+            if not scene.stock_query or scene.stock_query == scene.visual_prompt:
+                scene.stock_query = suggestion.best_query
+
+        self._job_store.add(job)
+
+    def _add_short_clip_fix_line(
+        self, row_layout: QVBoxLayout, job: VideoJob, scene: Scene, clip: object
+    ) -> None:
+        """A stock/uploaded clip shorter than its scene's voice: say so and offer the two fixes. The app never
+        stretches a clip by itself; the choice is the operator's and is made on a copy at render.
+        """
+
+        if not isinstance(clip, VideoClip) or clip.source_type not in _FIXABLE_SOURCES:
+            return
+
+        needed = needed_clip_seconds(job, scene)
+
+        if needed is None:
+            return
+
+        options = fix_options(float(clip.duration_seconds), needed)
+        chosen = job.clip_length_fixes.get(scene.scene_number)
+
+        voice = scene.real_narration_duration_seconds or 0.0
+        flagged = float(clip.duration_seconds) < voice - SHORT_TOLERANCE_SECONDS
+
+        # The same rule the render's own length check uses: a clip is short only when it is clearly shorter
+        # than the voice. A fix already chosen stays visible so it can be removed.
+        if not flagged and chosen is None:
+            return
+
+        buttons: list[QWidget] = []
+
+        if chosen is not None:
+            what = (
+                f"slow down to {options.slow_speed_percent}% speed"
+                if chosen == ClipLengthFix.SLOW
+                else f"hold the last frame for {options.hold_seconds:.1f}s"
+            )
+            text = f"Fix chosen for this short clip: {what}. Applied when the video is made."
+            role = "success"
+            remove = button("Remove fix", variant="ghost")
+            remove.clicked.connect(
+                lambda checked=False, n=scene.scene_number: self._set_clip_fix(n, None)
+            )
+            buttons.append(remove)
+        else:
+            text = (
+                f"This clip is {options.clip_seconds:.1f}s and the scene needs "
+                f"{options.needed_seconds:.1f}s."
+            )
+            role = "warning"
+
+            if options.slow_possible:
+                slow = button(
+                    f"Slow down to {options.slow_speed_percent}%", variant="ghost"
+                )
+                slow.clicked.connect(
+                    lambda checked=False, n=scene.scene_number: self._set_clip_fix(
+                        n, ClipLengthFix.SLOW
+                    )
+                )
+                buttons.append(slow)
+
+            if options.hold_possible:
+                hold = button(
+                    f"Hold last frame {options.hold_seconds:.1f}s", variant="ghost"
+                )
+                hold.clicked.connect(
+                    lambda checked=False, n=scene.scene_number: self._set_clip_fix(
+                        n, ClipLengthFix.HOLD
+                    )
+                )
+                buttons.append(hold)
+
+            if not options.any_possible:
+                text += (
+                    " It is too short to fix naturally (more than 15% slower or a "
+                    "hold over 2 s) - choose a longer clip."
+                )
+
+        row_layout.addWidget(status_label(text, role=role))
+
+        if buttons:
+            row_layout.addLayout(row(*buttons))
+
+    def _set_clip_fix(self, scene_number: int, fix: ClipLengthFix | None) -> None:
+        job = self._current_job()
+
+        if job is None:
+            return
+
+        if fix is None:
+            job.clip_length_fixes.pop(scene_number, None)
+        else:
+            job.clip_length_fixes[scene_number] = fix
+
+        # The scene's picture will come out differently, so anything built from it is out of date.
+        self._bulk_stock_assignment_service.invalidation_service.on_scene_replaced(
+            job, scene_number=scene_number
+        )
+        self._job_store.add(job)
+        self._on_change()
+
+    def _open_stock_dialog(
+        self,
+        scene: Scene,
+        candidates: list[AssetCandidate],
+        needed_seconds: float | None,
+    ) -> int | None:
+        """Show the picker; the position of the clip the operator chose, or None when they cancelled."""
+
+        dialog = StockCandidatesDialog(
+            self,
+            scene_label=f"scene {scene.scene_number} - {scene.title}",
+            candidates=candidates,
+            needed_seconds=needed_seconds,
+        )
+        picked: list[int] = []
+        dialog.chosen.connect(picked.append)
+        dialog.exec()
+
+        return picked[0] if picked else None
+
+    def _handle_choose_stock(self, scene_number: int) -> None:
+        job = self._current_job()
+
+        if job is None:
+            return
+
+        scene = next((s for s in job.scenes if s.scene_number == scene_number), None)
+
+        if scene is None:
+            return
+
+        self._apply_planned_queries(job, [scene_number])
+        found = self._bulk_stock_assignment_service.find_candidates(
+            job=job, scene_number=scene_number
+        )
+
+        if isinstance(found, str):
+            QMessageBox.information(self, "No stock footage to choose from", found)
+
+            return
+
+        needed = needed_clip_seconds(job, scene, estimate_ok=True)
+        index = self._open_stock_dialog(scene, found.stock_candidates, needed)
+
+        if index is None:
+            return
+
+        entry = self._bulk_stock_assignment_service.assign_choice(
+            job=job,
+            scene_number=scene_number,
+            searched_state=found,
+            candidate_index=index,
+        )
+
+        if entry.status != BulkStockAssignmentEntryStatus.ASSIGNED:
+            QMessageBox.warning(self, "Stock footage not assigned", entry.detail)
+
+        self._job_store.add(job)
+        self._on_change()
+
+    def _handle_select_stock_suggested(self) -> None:
+        job = self._current_job()
+
+        if job is None:
+            return
+
+        clips = {clip.scene_number: clip for clip in job.video_clips}
+        self._selected_scene_numbers |= set(
+            self._stock_suggested_scene_numbers(job, clips)
+        )
+        self._on_change()
+
+    def _handle_suggest_sources(self, scene_numbers: list[int] | None) -> None:
+        job = self._current_job()
+
+        if (
+            job is None
+            or job.id in self._planning_job_ids
+            or self._source_planning_service_factory is None
+        ):
+            return
+
+        try:
+            service = self._source_planning_service_factory()
+        except Exception as error:  # noqa: BLE001 - shown to the operator
+            self._planning_notices[job.id] = (
+                f"Source suggestions could not start: {error}",
+                "error",
+            )
+            self._on_change()
+
+            return
+
+        thread = QThread()
+        worker = _SourcePlanWorker(
+            service=service, job=job.model_copy(deep=True), scene_numbers=scene_numbers
+        )
+        worker.moveToThread(thread)
+        thread.job_id = job.id  # type: ignore[attr-defined]
+
+        thread.started.connect(worker.run)
+        worker.finished.connect(self._handle_plan_finished)
+        worker.failed.connect(self._handle_plan_failed)
+        worker.finished.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        thread.finished.connect(self._handle_plan_thread_finished)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+
+        self._planning_threads[job.id] = (thread, worker)
+        self._planning_job_ids.add(job.id)
+        self._planning_notices.pop(job.id, None)
+
+        self._rebuild_card(job)
+
+        thread.start()
+
+    def _handle_plan_finished(self, result: object) -> None:
+        worker = self.sender()
+
+        if not isinstance(worker, _SourcePlanWorker):
+            return
+
+        job_id = worker.job_id
+        self._planning_job_ids.discard(job_id)
+        job = self._job_store.get(job_id)
+
+        if job is not None and isinstance(result, list):
+            job.source_plan.upsert(
+                [item for item in result if isinstance(item, SceneSourceSuggestion)]
+            )
+            self._job_store.add(job)
+            stock = sum(1 for s in result if s.source == SuggestedSource.STOCK)
+            self._planning_notices[job_id] = (
+                f"Suggested sources for {len(result)} scene(s): {stock} can use stock.",
+                "success" if result else "warning",
+            )
+
+        if job_id == self._job_id:
+            self._on_change()
+
+    def _handle_plan_failed(self, message: str) -> None:
+        worker = self.sender()
+
+        if not isinstance(worker, _SourcePlanWorker):
+            return
+
+        job_id = worker.job_id
+        self._planning_job_ids.discard(job_id)
+        self._planning_notices[job_id] = (
+            f"Source suggestions failed: {message}",
+            "error",
+        )
+
+        if job_id == self._job_id:
+            self._on_change()
+
+    def _handle_plan_thread_finished(self) -> None:
+        thread = self.sender()
+        job_id = getattr(thread, "job_id", None)
+
+        if job_id is not None:
+            self._planning_threads.pop(job_id, None)
 
     def _current_job(self) -> VideoJob | None:
         if self._job_id is None:

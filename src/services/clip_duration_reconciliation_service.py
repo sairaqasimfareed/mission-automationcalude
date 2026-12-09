@@ -5,10 +5,12 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from src.models.clip_length_fix import ClipLengthFix
 from src.models.media_strategy import SceneSourceType
 from src.models.scene import Scene
 from src.models.video_clip import VideoClip
 from src.services.asset_provenance_service import AssetProvenanceService
+from src.services.clip_length_fix import SHORT_TOLERANCE_SECONDS, fix_options
 from src.services.frame_extraction_service import FrameExtractionService
 from src.services.scene_hold import CROSSFADE_ALLOWANCE_SECONDS
 from src.shared.logger import logger
@@ -32,7 +34,7 @@ from src.shared.logger import logger
 # editorial decision, not a purely technical one, so this surfaces a
 # clear, actionable warning or error instead, scaled to how severe the
 # shortfall is.
-_TOLERANCE_SECONDS = 0.5
+_TOLERANCE_SECONDS = SHORT_TOLERANCE_SECONDS
 
 # The next scene's picture - and so its voice - starts this long BEFORE this clip ends (the crossfade
 # between two scenes overlaps them; 0.7 s in the genres' own transitions). A voice therefore has to
@@ -138,8 +140,10 @@ class ClipDurationReconciliationService:
         scenes: list[Scene],
         clips: list[VideoClip],
         hold_seconds: float = 0.0,
+        fixes: dict[int, ClipLengthFix] | None = None,
     ) -> ClipDurationReconciliationResult:
-        """Trim over-long stock/manual clips; flag ones that run short."""
+        """Trim over-long stock/manual clips; flag ones that run short, or fit them with the fix the
+        operator chose (slow down / hold the last frame)."""
 
         scenes_by_number = {scene.scene_number: scene for scene in scenes}
 
@@ -245,6 +249,20 @@ class ClipDurationReconciliationService:
 
             if difference < -self._tolerance_seconds:
                 shortfall = -difference
+                chosen_fix = (fixes or {}).get(clip.scene_number)
+
+                if chosen_fix is not None and not scene.silent:
+                    fitted = self._apply_length_fix(
+                        clip=clip,
+                        narration_seconds=narration_seconds,
+                        hold_seconds=hold_seconds,
+                        fix=chosen_fix,
+                        warnings=warnings,
+                    )
+
+                    if fitted is not None:
+                        updated_clips.append(fitted)
+                        continue
 
                 message = (
                     f"Scene {clip.scene_number}: the selected clip "
@@ -422,6 +440,83 @@ class ClipDurationReconciliationService:
                 "local_file": str(held_path),
                 "duration_seconds": target_seconds,
                 "checksum": self._provenance_service.compute_checksum(str(held_path)),
+            }
+        )
+
+    def _apply_length_fix(
+        self,
+        *,
+        clip: VideoClip,
+        narration_seconds: float,
+        hold_seconds: float,
+        fix: ClipLengthFix,
+        warnings: list[str],
+    ) -> VideoClip | None:
+        """Make the operator's chosen fix on a COPY of a too-short clip. None when it cannot be applied (the
+        clip no longer fits the fix's limit, or ffmpeg failed): the normal short-clip warning/error then stands.
+        """
+
+        if clip.local_file is None:
+            return None
+
+        clip_seconds = float(clip.duration_seconds)
+        needed = round(
+            narration_seconds + _TRANSITION_ALLOWANCE_SECONDS + max(0.0, hold_seconds),
+            2,
+        )
+        options = fix_options(clip_seconds, needed)
+        source = Path(clip.local_file)
+
+        try:
+            if fix == ClipLengthFix.SLOW and options.slow_possible:
+                output = source.with_name(f"{source.stem}_slowed{source.suffix}")
+                self._frame_extraction_service.slow_to_duration(
+                    video_path=str(source),
+                    source_duration_seconds=clip_seconds,
+                    target_duration_seconds=needed,
+                    output_path=str(output),
+                )
+                done = f"slowed to {options.slow_speed_percent}% speed"
+            elif fix == ClipLengthFix.HOLD and options.hold_possible:
+                output = source.with_name(f"{source.stem}_held{source.suffix}")
+                self._frame_extraction_service.hold_to_duration(
+                    video_path=str(source),
+                    target_duration_seconds=needed,
+                    output_path=str(output),
+                )
+                done = f"its last frame held for {options.hold_seconds:.1f}s"
+            else:
+                warnings.append(
+                    f"Scene {clip.scene_number}: the fix you chose no longer fits this clip "
+                    f"({clip_seconds:.1f}s for {needed:.1f}s) - choose another fix or a longer clip."
+                )
+
+                return None
+        except (
+            Exception
+        ) as error:  # noqa: BLE001 - a failed fix falls back to the normal warning
+            logger.warning(
+                "Clip length fix %s failed for scene %s: %s",
+                fix.value,
+                clip.scene_number,
+                type(error).__name__,
+            )
+            warnings.append(
+                f"Scene {clip.scene_number}: the chosen fix could not be applied "
+                f"({type(error).__name__}) - the clip stays as it is."
+            )
+
+            return None
+
+        warnings.append(
+            f"Scene {clip.scene_number}: this clip was fitted to its voice - {done}."
+        )
+
+        return clip.model_copy(
+            update={
+                "local_file": str(output),
+                "duration_seconds": needed,
+                "checksum": self._provenance_service.compute_checksum(str(output)),
             }
         )
 

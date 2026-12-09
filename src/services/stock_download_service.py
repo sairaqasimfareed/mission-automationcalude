@@ -63,6 +63,7 @@ class StockDownloadService:
         maximum_file_size_bytes: int = (5 * 1024 * 1024 * 1024),
         timeout_seconds: float = 60.0,
         opener: Callable[..., BinaryIO] | None = None,
+        file_check: Callable[[Path], str | None] | None = None,
     ) -> None:
         if maximum_file_size_bytes < 1:
             raise ValueError("Maximum stock download size must be positive.")
@@ -78,6 +79,8 @@ class StockDownloadService:
         )
 
         self.maximum_file_size_bytes = maximum_file_size_bytes
+        # Called with the downloaded file; a returned reason means it does not play (see stock_file_check).
+        self._file_check = file_check
 
         self.timeout_seconds = timeout_seconds
         self._opener = opener
@@ -227,6 +230,24 @@ class StockDownloadService:
                 error_type=type(error).__name__,
                 retryable=False,
             )
+
+        if self._file_check is not None:
+            problem = self._file_check(temporary_path)
+
+            if problem is not None:
+                self._delete_if_present(temporary_path)
+
+                return StockDownloadResult(
+                    success=False,
+                    source_url=normalized_url,
+                    message=(
+                        f"The downloaded stock file could not be played ({problem}). "
+                        "Try again, or choose another clip."
+                    ),
+                    error_type="UnplayableFile",
+                    retryable=True,
+                    content_type=content_type,
+                )
 
         metadata: dict[str, str] = {}
 
