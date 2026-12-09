@@ -51,6 +51,7 @@ from src.services.scene_generation_dispatch_service import (
 )
 from src.services.scene_video_generation_service import SceneVideoGenerationService
 from src.services.seo.seo_package_service import SEOPackageService
+from src.services.source_planning_service import SourcePlanningService
 from src.services.thumbnail.thumbnail_package_service import ThumbnailPackageService
 from src.services.topic_candidate_generation_service import (
     TopicCandidateGenerationService,
@@ -161,6 +162,9 @@ class ProjectWorkspaceView(QWidget):
         scene_video_generation_service: SceneVideoGenerationService | None = None,
         scene_generation_dispatch_service: SceneGenerationDispatchService | None = None,
         provider_registry: ProviderRegistry | None = None,
+        source_planning_service_factory: (
+            Callable[[], SourcePlanningService] | None
+        ) = None,
         opening_title_card_service: OpeningTitleCardService | None = None,
     ) -> None:
         super().__init__()
@@ -257,6 +261,7 @@ class ProjectWorkspaceView(QWidget):
             scene_video_generation_service=scene_generation_dispatch_service,
             provider_registry=provider_registry,
             recompile_prompts=content_intelligence_pipeline.run_cinematic_prompt_compilation,
+            source_planning_service_factory=source_planning_service_factory,
         )
         self.compiled_prompts = CompiledPromptView(
             job_store=job_store,

@@ -101,6 +101,10 @@ from src.services.seo.seo_package_service import SEOPackageService
 from src.services.seo.seo_title_generation_service import (
     SEOTitleGenerationService,
 )
+from src.services.source_planning_service import (
+    AssetSearchAvailabilityChecker,
+    SourcePlanningService,
+)
 from src.services.style_line_store import StyleLineStore
 from src.services.thumbnail.thumbnail_concept_generation_service import (
     ThumbnailConceptGenerationService,
@@ -582,6 +586,18 @@ def get_final_export_service() -> FinalExportService:
     """Return the shared final export package orchestrator."""
 
     return FinalExportService(export_root=FINAL_EXPORT_STORAGE_ROOT)
+
+
+def get_source_planning_service() -> SourcePlanningService:
+    """The planner that advises, per scene, stock footage or an AI clip. Not cached: it reads the stock sources
+    of the current runtime, which the operator can change in the Providers tab."""
+
+    return SourcePlanningService(
+        llm_service=get_infrastructure().llm_service,
+        availability_checker=AssetSearchAvailabilityChecker(
+            getattr(get_asset_workflow_service(), "asset_search_service", None)
+        ),
+    )
 
 
 @lru_cache

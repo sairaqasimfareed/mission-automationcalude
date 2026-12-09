@@ -15,6 +15,7 @@ from src.models.audio_track import AudioTrackType
 from src.models.base import MissionBaseModel
 from src.models.cinematic_prompt import CinematicPromptPackage
 from src.models.clip_attachment_verification import ClipAttachmentVerificationReport
+from src.models.clip_length_fix import ClipLengthFix
 from src.models.content_decision_record import ContentDecisionRecord
 from src.models.continuity_bible import ContinuityBible, ContinuityValidationResult
 from src.models.creative_direction import CreativeDirection
@@ -72,6 +73,7 @@ from src.models.script_show_cue import ScriptShowCue
 from src.models.script_version import ScriptVersionHistory
 from src.models.shot_planning import CinematicShotPlan
 from src.models.sound_design_plan import SoundDesignPlan
+from src.models.source_suggestion import SceneSourcePlan
 from src.models.specification_enums import AspectRatio
 from src.models.story_angle import StoryAngle, StoryAngleEvaluation
 from src.models.story_blueprint import StoryBlueprint
@@ -130,6 +132,14 @@ class VideoJob(MissionBaseModel):
     # This project's own ElevenLabs voice settings (speed, stability, similarity, style, model mode). Each one
     # left empty keeps the genre's own (see src/models/voice_tuning.py), so a project that sets nothing is unchanged.
     voice_tuning: VoiceTuning = Field(default_factory=VoiceTuning)
+
+    # The source planner's advice per scene: which clips can use stock footage and which need an AI clip, with
+    # short stock search phrases (see src/services/source_planning_service.py). Advice only; empty by default.
+    source_plan: SceneSourcePlan = Field(default_factory=SceneSourcePlan)
+
+    # What the operator chose for a stock or uploaded clip shorter than its scene: slow it down (at most 15%) or
+    # hold its last frame (at most 2 s). Applied to a copy when the clips are prepared for render; never automatic.
+    clip_length_fixes: dict[int, ClipLengthFix] = Field(default_factory=dict)
     # Emotion tags the operator wrote in the script ([stern] ...), taken out of the script text and kept here
     # (see src/services/delivery_cues.py). Only the voice step puts them back.
     delivery_cues: list[DeliveryCue] = Field(default_factory=list)
