@@ -29,6 +29,7 @@ from src.services.asset_search_service import (
 from src.services.manual_upload_service import (
     ManualUploadService,
 )
+from src.services.stock_candidate_ranking import RankingContext, apply_ranking
 from src.services.visual_asset_router import (
     VisualAssetRouter,
 )
@@ -607,10 +608,15 @@ class SceneAssetWorkflowService:
         *,
         scene: Scene,
         state: SceneAssetState,
+        ranking: RankingContext | None = None,
     ) -> SceneAssetState:
         """
         Search stock providers after manual upload is declined
         or stock search is explicitly requested.
+
+        With a ranking context (the video's shape, the length the scene needs, the clips other scenes
+        already use) the candidates are put best-fit first and each carries why; without one they stay in
+        the provider's own order, as before.
         """
 
         if not state.stock_module_enabled:
@@ -697,6 +703,18 @@ class SceneAssetWorkflowService:
         state.stock_candidates = [
             self._to_stock_candidate(result) for result in results
         ]
+
+        if ranking is not None and state.stock_candidates:
+            state.stock_candidates = apply_ranking(
+                state.stock_candidates,
+                RankingContext(
+                    portrait=ranking.portrait,
+                    needed_seconds=ranking.needed_seconds,
+                    query=state.stock_search_query,
+                    used_elsewhere=ranking.used_elsewhere,
+                    video_short_side=ranking.video_short_side,
+                ),
+            )
 
         if not state.stock_candidates:
             return self._record_stock_failure(

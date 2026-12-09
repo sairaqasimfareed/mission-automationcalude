@@ -13,6 +13,7 @@ from src.services.scene_asset_video_clip_builder_service import (
     SceneAssetVideoClipBuilderService,
 )
 from src.services.scene_asset_workflow_service import SceneAssetWorkflowService
+from src.services.stock_candidate_ranking import context_for_scene
 
 
 class BulkStockAssignmentService:
@@ -62,6 +63,16 @@ class BulkStockAssignmentService:
             for scene_number in scene_numbers
         ]
 
+        self._finish(job, states_by_number, entries)
+
+        return BulkStockAssignmentResult(entries=entries)
+
+    def _finish(
+        self,
+        job: VideoJob,
+        states_by_number: dict[int, SceneAssetState],
+        entries: list[BulkStockAssignmentEntry],
+    ) -> None:
         job.scene_asset_states = list(states_by_number.values())
         job.video_clips = self.video_clip_builder_service.build_clips(
             scenes=job.scenes, states=job.scene_asset_states
@@ -74,8 +85,6 @@ class BulkStockAssignmentService:
                 self.invalidation_service.on_scene_replaced(
                     job, scene_number=entry.scene_number
                 )
-
-        return BulkStockAssignmentResult(entries=entries)
 
     def _assign_one(
         self,
@@ -105,7 +114,9 @@ class BulkStockAssignmentService:
             scene
         )
         searched_state = self.asset_workflow_service.search_stock(
-            scene=scene, state=state
+            scene=scene,
+            state=state,
+            ranking=context_for_scene(job, scene, states_by_number),
         )
         states_by_number[scene_number] = searched_state
 
@@ -125,11 +136,29 @@ class BulkStockAssignmentService:
                 detail=detail,
             )
 
+        return self._apply_candidate(
+            job=job,
+            scene=scene,
+            searched_state=searched_state,
+            candidate_index=0,
+            states_by_number=states_by_number,
+        )
+
+    def _apply_candidate(
+        self,
+        *,
+        job: VideoJob,
+        scene: Scene,
+        searched_state: SceneAssetState,
+        candidate_index: int,
+        states_by_number: dict[int, SceneAssetState],
+    ) -> BulkStockAssignmentEntry:
+        scene_number = scene.scene_number
         updated_state = self.asset_workflow_service.apply_decision(
             scene=scene,
             state=searched_state,
             decision=AssetUserDecision.USE_STOCK,
-            selected_candidate_index=0,
+            selected_candidate_index=candidate_index,
             project_id=job.project_name,
         )
         states_by_number[scene_number] = updated_state
@@ -147,8 +176,82 @@ class BulkStockAssignmentService:
                 detail=detail,
             )
 
+        chosen = updated_state.selected_candidate
+        review_note = (
+            "; ".join(chosen.ranking_notes) or "a weak match"
+            if chosen is not None and chosen.weak_match
+            else None
+        )
+
         return BulkStockAssignmentEntry(
             scene_number=scene_number,
             status=BulkStockAssignmentEntryStatus.ASSIGNED,
             detail=f"Assigned to scene {scene_number}.",
+            review_note=review_note,
         )
+
+    # --------------------------------------------------------------- choosing one scene's clip by hand
+
+    def find_candidates(
+        self, *, job: VideoJob, scene_number: int
+    ) -> SceneAssetState | str:
+        """Search stock for one scene and return the state holding the ranked candidates (best first), or a
+        plain-words reason when nothing could be offered. Nothing is assigned."""
+
+        scene = next((s for s in job.scenes if s.scene_number == scene_number), None)
+
+        if scene is None:
+            return f"No scene {scene_number} in this project."
+
+        if scene.source_locked:
+            return f"Scene {scene_number} is locked - unlock it before reassigning."
+
+        states = {state.scene_number: state for state in job.scene_asset_states}
+        state = states.get(scene_number) or self.asset_workflow_service.start(scene)
+        searched = self.asset_workflow_service.search_stock(
+            scene=scene,
+            state=state,
+            ranking=context_for_scene(job, scene, states),
+        )
+
+        if searched.active_failure is not None or not searched.stock_candidates:
+            return (
+                searched.active_failure.message
+                if searched.active_failure is not None
+                else "No stock footage candidates were found."
+            )
+
+        return searched
+
+    def assign_choice(
+        self,
+        *,
+        job: VideoJob,
+        scene_number: int,
+        searched_state: SceneAssetState,
+        candidate_index: int,
+    ) -> BulkStockAssignmentEntry:
+        """Use the candidate the operator picked from find_candidates()."""
+
+        scene = next((s for s in job.scenes if s.scene_number == scene_number), None)
+
+        if scene is None or not 0 <= candidate_index < len(
+            searched_state.stock_candidates
+        ):
+            return BulkStockAssignmentEntry(
+                scene_number=scene_number,
+                status=BulkStockAssignmentEntryStatus.FAILED,
+                detail="That stock result is not available any more - search again.",
+            )
+
+        states = {state.scene_number: state for state in job.scene_asset_states}
+        entry = self._apply_candidate(
+            job=job,
+            scene=scene,
+            searched_state=searched_state,
+            candidate_index=candidate_index,
+            states_by_number=states,
+        )
+        self._finish(job, states, [entry])
+
+        return entry

@@ -20,6 +20,8 @@ class BulkStockAssignmentEntry(MissionBaseModel):
     scene_number: int = Field(ge=1)
     status: BulkStockAssignmentEntryStatus
     detail: str = Field(min_length=1)
+    # Set when the scene WAS assigned but the clip chosen is a weak match the operator should look at.
+    review_note: str | None = None
 
 
 class BulkStockAssignmentResult(MissionBaseModel):
@@ -34,6 +36,10 @@ class BulkStockAssignmentResult(MissionBaseModel):
             for entry in self.entries
             if entry.status == BulkStockAssignmentEntryStatus.ASSIGNED
         )
+
+    @property
+    def review_entries(self) -> list[BulkStockAssignmentEntry]:
+        return [entry for entry in self.entries if entry.review_note]
 
     @property
     def failed_count(self) -> int:

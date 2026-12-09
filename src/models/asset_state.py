@@ -217,6 +217,11 @@ class AssetCandidate(MissionBaseModel):
         ge=0.0,
     )
 
+    # Why a stock candidate scored what it did, and whether it is a weak match the operator should look at
+    # (see src/services/stock_candidate_ranking.py). Empty for any candidate that was never ranked.
+    ranking_notes: list[str] = Field(default_factory=list)
+    weak_match: bool = False
+
     approved: bool = False
 
     tags: list[str] = Field(
