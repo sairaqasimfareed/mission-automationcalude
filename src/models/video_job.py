@@ -83,6 +83,7 @@ from src.models.video_clip import VideoClip
 from src.models.video_provider import VideoProvider
 from src.models.video_timeline import VideoTimeline
 from src.models.visual_continuity import VisualContinuityBible
+from src.models.voice_tuning import VoiceTuning
 from src.models.writing_directives import WritingDirectiveSet
 
 
@@ -125,6 +126,10 @@ class VideoJob(MissionBaseModel):
     scene_hold_seconds: float | None = Field(default=None, ge=0.0, le=3.0)
     # How much room the video gives the viewer (see src/models/project_pace.py). NORMAL = no change.
     pace: ProjectPace = ProjectPace.NORMAL
+
+    # This project's own ElevenLabs voice settings (speed, stability, similarity, style, model mode). Each one
+    # left empty keeps the genre's own (see src/models/voice_tuning.py), so a project that sets nothing is unchanged.
+    voice_tuning: VoiceTuning = Field(default_factory=VoiceTuning)
     # Emotion tags the operator wrote in the script ([stern] ...), taken out of the script text and kept here
     # (see src/services/delivery_cues.py). Only the voice step puts them back.
     delivery_cues: list[DeliveryCue] = Field(default_factory=list)

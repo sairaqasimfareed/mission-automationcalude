@@ -18,6 +18,7 @@ from src.services.genre_voice_directive_generation_service import (
     GenreVoiceDirectiveGenerationService,
 )
 from src.services.voice_resolution_runtime import VoiceResolutionRuntime
+from src.services.voice_tuning_service import apply_voice_tuning
 
 
 def cast_key(speaker: str) -> str:
@@ -100,6 +101,7 @@ def attach_line_blueprints(
         blueprint.delivery_narration = apply_delivery_cues(
             job.delivery_cues, blueprint.narration_text
         )
+        apply_voice_tuning(blueprint, job.voice_tuning)
         blueprint.speed = _paced_speed(blueprint.speed, job)
         scene = scenes_by_number.get(blueprint.scene_number)
 
@@ -125,6 +127,7 @@ def attach_line_blueprints(
             line_blueprint.delivery_narration = apply_delivery_cues(
                 job.delivery_cues, line.text
             )
+            apply_voice_tuning(line_blueprint, job.voice_tuning)
             line_blueprint.speed = _paced_speed(line_blueprint.speed, job)
             line_blueprint.metadata["speaker"] = line.speaker
             line_blueprints.append(line_blueprint)

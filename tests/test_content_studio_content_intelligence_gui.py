@@ -4145,3 +4145,78 @@ def test_saving_project_settings_with_none_chosen_stores_the_mode(
     )
 
     assert job.reference_mode == ReferenceMode.NONE
+
+
+def test_project_settings_offer_voice_tuning_rows_that_default_to_the_genre(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtWidgets import QComboBox, QDoubleSpinBox
+
+    job_store = InMemoryJobStore()
+    job = _job()
+    job_store.add(job)
+    view = _view(job_store)
+    view.set_job(job.id)
+    view.refresh(job)
+
+    spins = [
+        s
+        for s in view.findChildren(QDoubleSpinBox)
+        if s.specialValueText() == "Genre default"
+    ]
+    modes = [
+        c
+        for c in view.findChildren(QComboBox)
+        if c.itemText(0) == "Genre default"
+        and c.count() == 3
+        and "Eleven Multilingual v2" in c.itemText(1)
+    ]
+
+    assert len(spins) == 4  # speed, stability, similarity, style
+    assert all(s.value() == s.minimum() for s in spins)  # nothing is overridden
+    assert len(modes) == 1
+
+
+def test_saving_voice_tuning_stores_only_what_was_set_and_a_default_box_stays_none(
+    qapp: QApplication,
+) -> None:
+    from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QFormLayout
+
+    from src.models.voice_directives import VoiceDeliveryMode
+
+    job_store = InMemoryJobStore()
+    job = _job()
+    job_store.add(job)
+    view = _view(job_store)
+    view.set_job(job.id)
+    view.refresh(job)
+
+    inputs = view._build_voice_tuning_rows(QFormLayout(), job)  # noqa: SLF001
+    stability = inputs["stability"]
+    style = inputs["style_strength"]
+    mode = inputs["delivery_mode"]
+    assert isinstance(stability, QDoubleSpinBox) and isinstance(style, QDoubleSpinBox)
+    assert isinstance(mode, QComboBox)
+    stability.setValue(0.5)
+    style.setValue(0.1)
+    mode.setCurrentIndex(mode.findData(VoiceDeliveryMode.CONTINUITY_STITCHING))
+
+    view._handle_save_settings(  # noqa: SLF001
+        voice_tuning_inputs=inputs,
+        **_settings_widgets(genre_id="genre.mystery"),  # type: ignore[arg-type]
+    )
+
+    tuning = job.voice_tuning
+    assert tuning.stability == pytest.approx(0.5)
+    assert tuning.style_strength == pytest.approx(0.1)
+    assert tuning.speed is None and tuning.similarity_boost is None
+    assert tuning.delivery_mode == VoiceDeliveryMode.CONTINUITY_STITCHING
+
+    # putting a box back on "Genre default" removes the override
+    stability.setValue(stability.minimum())
+    view._handle_save_settings(  # noqa: SLF001
+        voice_tuning_inputs=inputs,
+        **_settings_widgets(genre_id="genre.mystery"),  # type: ignore[arg-type]
+    )
+
+    assert job.voice_tuning.stability is None

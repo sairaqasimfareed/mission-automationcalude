@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -91,6 +92,8 @@ from src.models.visual_continuity import (
     CanonicalEntityType,
     VisualContinuityBible,
 )
+from src.models.voice_directives import VoiceDeliveryMode
+from src.models.voice_tuning import VoiceTuning
 from src.services.approval_gate_service import ApprovalGateService
 from src.services.content_intelligence_pipeline import ContentIntelligencePipeline
 from src.services.content_pipeline import ContentPipeline
@@ -1663,6 +1666,9 @@ class ContentStudioView(QWidget):
             "video is rendered) and slows the voice slightly (for a voiceover made afterwards). "
             "A pause you set above is never changed by this."
         )
+
+        # This project's own ElevenLabs voice settings: each one left on "Genre default" keeps the genre's.
+        voice_tuning_inputs = self._build_voice_tuning_rows(form, job)
         form.addRow("Pace", pace_select)
 
         # One composed track for the whole video, or one piece per planned mood.
@@ -1757,6 +1763,7 @@ class ContentStudioView(QWidget):
                 music_mode_select=music_mode_select,
                 pace_select=pace_select,
                 video_shape_select=video_shape_select,
+                voice_tuning_inputs=voice_tuning_inputs,
             )
         )
         layout.addWidget(save_button, alignment=_LEFT)
@@ -7894,6 +7901,7 @@ class ContentStudioView(QWidget):
         pace_select: QComboBox | None = None,
         video_shape_select: QComboBox | None = None,
         reference_mode_select: QComboBox | None = None,
+        voice_tuning_inputs: dict[str, QWidget] | None = None,
     ) -> None:
         job = self._current_job()
 
@@ -7947,6 +7955,8 @@ class ContentStudioView(QWidget):
             job.target_country = target_country_input.text()
             if reference_mode_select is not None:
                 job.reference_mode = ReferenceMode(reference_mode_select.currentData())
+            if voice_tuning_inputs is not None:
+                job.voice_tuning = self._voice_tuning_from_rows(voice_tuning_inputs)
         except ValueError as error:
             self._record_error(
                 job,
@@ -7968,6 +7978,7 @@ class ContentStudioView(QWidget):
                     music_mode_select=music_mode_select,
                     pace_select=pace_select,
                     video_shape_select=video_shape_select,
+                    voice_tuning_inputs=voice_tuning_inputs,
                 ),
             )
 
@@ -7983,6 +7994,114 @@ class ContentStudioView(QWidget):
             if shape_changed
             else "Project settings saved"
         )
+
+    # One row per ElevenLabs setting: (key, label, low, high, step, tooltip). The lowest step of each box
+    # reads "Genre default" and means "no override".
+    _VOICE_TUNING_ROWS = (
+        (
+            "speed",
+            "Voice speed",
+            0.7,
+            1.2,
+            0.01,
+            "How fast the voice talks (ElevenLabs: 0.7 slow to 1.2 fast). The project's Pace still "
+            "scales it a little on top.",
+        ),
+        (
+            "stability",
+            "Voice stability",
+            0.0,
+            1.0,
+            0.05,
+            "Low = more varied and expressive, high = steadier and flatter. A documentary genre uses "
+            "about 0.75, a top-10 genre about 0.5.",
+        ),
+        (
+            "similarity_boost",
+            "Voice similarity",
+            0.0,
+            1.0,
+            0.05,
+            "How closely the voice sticks to the chosen voice's own sound.",
+        ),
+        (
+            "style_strength",
+            "Voice style",
+            0.0,
+            1.0,
+            0.05,
+            "Style exaggeration: 0 = plain reading, higher = more acting. Too high sounds over-acted.",
+        ),
+    )
+
+    def _build_voice_tuning_rows(
+        self, form: QFormLayout, job: VideoJob
+    ) -> dict[str, QWidget]:
+        """The project's own voice settings, one row each; "Genre default" leaves the genre's value."""
+
+        inputs: dict[str, QWidget] = {}
+        tuning = job.voice_tuning
+
+        for key, label, low, high, step, tip in self._VOICE_TUNING_ROWS:
+            spin = QDoubleSpinBox()
+            spin.setDecimals(2)
+            spin.setSingleStep(step)
+            # One step below the real minimum is the "no override" position.
+            spin.setRange(round(low - step, 2), high)
+            spin.setSpecialValueText("Genre default")
+            current = getattr(tuning, key)
+            spin.setValue(spin.minimum() if current is None else current)
+            spin.setToolTip(
+                tip
+                + " Applies to voiceover made from now on - press Generate voiceover again to redo "
+                "one already made."
+            )
+            inputs[key] = spin
+            form.addRow(label, spin)
+
+        mode = QComboBox()
+        mode.addItem("Genre default", None)
+        mode.addItem(
+            "Steady narration - Eleven Multilingual v2",
+            VoiceDeliveryMode.CONTINUITY_STITCHING,
+        )
+        mode.addItem(
+            "Emotion tags - Eleven v3 ([worried] in front of a line)",
+            VoiceDeliveryMode.EMOTION_TAGS,
+        )
+        mode.setCurrentIndex(max(0, mode.findData(tuning.delivery_mode)))
+        mode.setToolTip(
+            "Which ElevenLabs model reads the script. Steady narration suits long, even narration; "
+            "emotion tags suit acted or dramatic scripts. Genre default uses the genre's own."
+        )
+        inputs["delivery_mode"] = mode
+        form.addRow("Voice model", mode)
+
+        return inputs
+
+    @staticmethod
+    def _voice_tuning_from_rows(inputs: dict[str, QWidget]) -> VoiceTuning:
+        """The voice settings the rows show; a box left on "Genre default" is None."""
+
+        values: dict[str, float | VoiceDeliveryMode | None] = {}
+
+        for (
+            key,
+            _label,
+            _low,
+            _high,
+            _step,
+            _tip,
+        ) in ContentStudioView._VOICE_TUNING_ROWS:
+            spin = inputs[key]
+            assert isinstance(spin, QDoubleSpinBox)
+            values[key] = None if spin.value() <= spin.minimum() else spin.value()
+
+        mode = inputs["delivery_mode"]
+        assert isinstance(mode, QComboBox)
+        values["delivery_mode"] = mode.currentData()
+
+        return VoiceTuning(**values)  # type: ignore[arg-type]
 
     def _handle_plan_scenes(self) -> None:
         job = self._current_job()
