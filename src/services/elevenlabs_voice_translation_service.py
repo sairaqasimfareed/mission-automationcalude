@@ -167,7 +167,7 @@ class ElevenLabsVoiceTranslationService:
             (
                 blueprint.delivery_narration
                 if has_written_tags and blueprint.delivery_narration
-                else blueprint.narration_text
+                else (blueprint.polished_narration or blueprint.narration_text)
             ),
             pause_directives=blueprint.pause_directives,
             emphasis_directives=blueprint.emphasis_directives,

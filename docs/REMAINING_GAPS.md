@@ -1136,3 +1136,9 @@ Built since (2026-12-09): the short-clip slowdown/held frame, the download playa
 - The stock search request can carry orientation and a minimum length; the scene search does not send them (ranking does the filtering after the fact).
 - Colour/frame-rate consistency across stock and AI clips; per-search caching to protect free-plan search limits.
 - Nothing matches on the picture itself, only on the words the provider reports.
+
+## Spoken delivery: follow-ups (2026-12-10)
+
+- No side-by-side audio test of one scene (current, lower stability, emotion tags) before a full voiceover.
+- The history voice profile pitches down by 1 step after generation and there is no Voice pitch control in Project settings.
+- Tag vocabulary is free text from the AI (lowercase, 1-2 words); no per-genre allowed list yet. Not run against real ElevenLabs v3 yet - try on one project and listen.

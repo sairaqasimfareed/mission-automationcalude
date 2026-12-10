@@ -56,6 +56,7 @@ from src.services.thumbnail.thumbnail_package_service import ThumbnailPackageSer
 from src.services.topic_candidate_generation_service import (
     TopicCandidateGenerationService,
 )
+from src.services.voice_polish_service import VoicePolishService
 
 # Which workspace tab a ProductionReadinessService blocker's `.stage`
 # corresponds to - lets "Run / Resume" jump straight to whatever the
@@ -165,6 +166,7 @@ class ProjectWorkspaceView(QWidget):
         source_planning_service_factory: (
             Callable[[], SourcePlanningService] | None
         ) = None,
+        voice_polish_service_factory: Callable[[], VoicePolishService] | None = None,
         opening_title_card_service: OpeningTitleCardService | None = None,
     ) -> None:
         super().__init__()
@@ -273,6 +275,7 @@ class ProjectWorkspaceView(QWidget):
             media_generation_pipeline=media_generation_pipeline,
             on_change=self.refresh,
             regenerate_sound_design_plan=content_intelligence_pipeline.run_sound_design,
+            voice_polish_service_factory=voice_polish_service_factory,
         )
         self.editing_timeline = EditingTimelineView(
             job_store=job_store,

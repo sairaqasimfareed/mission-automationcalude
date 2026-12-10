@@ -115,6 +115,10 @@ class ResolvedVoiceBlueprint(MissionBaseModel):
     # narration_text stays clean: only the request to a tag-aware voice model uses this.
     delivery_narration: str | None = None
 
+    # The operator-approved spoken version of the narration with its tags removed: same words, plus the
+    # dashes and ellipses that make the voice pause. Any voice model may use it (see voice_polish_service).
+    polished_narration: str | None = None
+
     language: str = "English"
     language_code: str = "en"
 

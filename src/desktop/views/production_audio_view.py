@@ -21,6 +21,7 @@ from src.desktop.job_store import JobStore
 from src.desktop.notifications import begin_busy, end_busy, notify_success
 from src.desktop.recovery_dialog import show_recoverable_error
 from src.desktop.scroll_preservation import keep_scroll_on_refresh
+from src.desktop.views.voice_polish_card import VoicePolishController
 from src.desktop.widgets import (
     ExpandableList,
     badge,
@@ -45,6 +46,7 @@ from src.models.sound_design_plan import (
 )
 from src.models.video_job import VideoJob
 from src.services.media_generation_pipeline import MediaGenerationPipeline
+from src.services.voice_polish_service import VoicePolishService
 from src.shared.dry_run_placeholder import is_dry_run_placeholder
 
 _ITEM_STATUS_ROLE = {
@@ -115,6 +117,7 @@ class ProductionAudioView(QWidget):
         media_generation_pipeline: MediaGenerationPipeline,
         on_change: Callable[[], None],
         regenerate_sound_design_plan: Callable[[VideoJob], VideoJob] | None = None,
+        voice_polish_service_factory: Callable[[], VoicePolishService] | None = None,
     ) -> None:
         super().__init__()
 
@@ -129,6 +132,12 @@ class ProductionAudioView(QWidget):
         self._on_change = on_change
         self._job_id: UUID | None = None
         self._last_audio_summary: AudioGenerationSummary | None = None
+        self._voice_polish = VoicePolishController(
+            job_store=job_store,
+            service_factory=voice_polish_service_factory,
+            on_change=on_change,
+            current_job_id=lambda: self._job_id,
+        )
 
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(0, 0, 0, 0)
@@ -165,6 +174,7 @@ class ProductionAudioView(QWidget):
                 widget.deleteLater()
 
         self._build_generation_card(job)
+        self._voice_polish.build(job, self._layout)
         self._build_generated_audio_card(job)
         self._build_audio_inclusion_card(job)
         self._build_summary_card()

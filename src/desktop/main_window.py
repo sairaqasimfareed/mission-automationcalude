@@ -125,6 +125,7 @@ class MainWindow(QMainWindow):
             ),
             provider_registry=services.get_infrastructure().provider_registry,
             source_planning_service_factory=services.get_source_planning_service,
+            voice_polish_service_factory=services.get_voice_polish_service,
             opening_title_card_service=_get_opening_title_card_service_or_none(),
             on_back=self.show_dashboard,
         )

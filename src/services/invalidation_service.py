@@ -58,6 +58,13 @@ _AUDIO_REGENERATION_DOWNSTREAM = (
 )
 
 
+_SPOKEN_WORDING_DOWNSTREAM = (
+    # The voiceover was spoken from the old wording; only a new voiceover (and the render built on it) matches.
+    "audio_timeline",
+    "render_result",
+)
+
+
 class InvalidationService:
     """
     Formalizes which already-produced artifacts stop reflecting a
@@ -113,6 +120,16 @@ class InvalidationService:
             _VIDEO_SHAPE_DOWNSTREAM,
             reason=reason,
             triggered_by="video_shape_change",
+        )
+
+    def on_spoken_wording_changed(
+        self, job: VideoJob, *, reason: str = "The spoken wording was changed."
+    ) -> list[StaleArtifact]:
+        return self._mark_stale(
+            job,
+            _SPOKEN_WORDING_DOWNSTREAM,
+            reason=reason,
+            triggered_by="spoken_wording_change",
         )
 
     def on_audio_regenerated(

@@ -85,6 +85,7 @@ from src.models.video_clip import VideoClip
 from src.models.video_provider import VideoProvider
 from src.models.video_timeline import VideoTimeline
 from src.models.visual_continuity import VisualContinuityBible
+from src.models.voice_polish import VoicePolishPlan
 from src.models.voice_tuning import VoiceTuning
 from src.models.writing_directives import WritingDirectiveSet
 
@@ -143,6 +144,10 @@ class VideoJob(MissionBaseModel):
     # Emotion tags the operator wrote in the script ([stern] ...), taken out of the script text and kept here
     # (see src/services/delivery_cues.py). Only the voice step puts them back.
     delivery_cues: list[DeliveryCue] = Field(default_factory=list)
+
+    # The spoken version of each scene's narration (same words plus emotion tags, dashes and ellipses), made by
+    # VoicePolishService and reviewed by the operator. Used only when the voice request is built.
+    voice_polish: VoicePolishPlan = Field(default_factory=VoicePolishPlan)
 
     # `[SHOW: ...]` visuals written into the imported script, taken out of its text at import (see
     # src/services/show_cues.py). When scenes are planned they are matched to scenes and become the

@@ -121,6 +121,7 @@ from src.services.title_card_music_generation_service import (
 from src.services.topic_candidate_generation_service import (
     TopicCandidateGenerationService,
 )
+from src.services.voice_polish_service import VoicePolishService
 from src.services.voice_profile_registry_service import VoiceProfileRegistryService
 from src.services.voice_provider_mapping_service import VoiceProviderMappingService
 from src.shared.logger import logger
@@ -598,6 +599,12 @@ def get_source_planning_service() -> SourcePlanningService:
             getattr(get_asset_workflow_service(), "asset_search_service", None)
         ),
     )
+
+
+def get_voice_polish_service() -> VoicePolishService:
+    """The service that writes each scene's spoken version (tags, dashes, ellipses). Not cached, like the planner."""
+
+    return VoicePolishService(llm_service=get_infrastructure().llm_service)
 
 
 @lru_cache

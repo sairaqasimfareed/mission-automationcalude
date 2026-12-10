@@ -17,6 +17,7 @@ from src.services.delivery_cues import apply_delivery_cues
 from src.services.genre_voice_directive_generation_service import (
     GenreVoiceDirectiveGenerationService,
 )
+from src.services.voice_polish_service import current_entry, has_tag, strip_tags
 from src.services.voice_resolution_runtime import VoiceResolutionRuntime
 from src.services.voice_tuning_service import apply_voice_tuning
 
@@ -101,6 +102,15 @@ def attach_line_blueprints(
         blueprint.delivery_narration = apply_delivery_cues(
             job.delivery_cues, blueprint.narration_text
         )
+        # The operator's approved spoken version (tags, dashes, ellipses) for this scene, if any.
+        polish = current_entry(job, blueprint.scene_number)
+
+        if polish is not None:
+            blueprint.polished_narration = strip_tags(polish.spoken)
+
+            if blueprint.delivery_narration is None and has_tag(polish.spoken):
+                blueprint.delivery_narration = polish.spoken
+
         apply_voice_tuning(blueprint, job.voice_tuning)
         blueprint.speed = _paced_speed(blueprint.speed, job)
         scene = scenes_by_number.get(blueprint.scene_number)
