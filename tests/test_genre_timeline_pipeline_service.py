@@ -345,3 +345,43 @@ def test_effects_are_timed_to_the_real_clip_not_the_word_count_estimate() -> Non
                     animation.start_offset_seconds + animation.duration_seconds
                     <= item.duration_seconds + 0.01
                 )
+
+
+def test_a_dip_to_black_genre_does_not_dip_on_every_cut() -> None:
+    from src.services.genre_directive_generation_service import (
+        GenreDirectiveGenerationService as Service,
+    )
+
+    scenes = [build_scene(scene_number=n, duration_seconds=4) for n in range(1, 15)]
+    scenes[4].tension_level = 90
+    scenes[5].tension_level = 95  # next to a dip: spacing keeps it a dissolve
+
+    directives = genre_directive_service.generate_many(
+        scenes=scenes, genre_id="genre.horror"
+    )
+    dips = [
+        d.scene_number
+        for d in directives[:-1]
+        if d.transition_out.preset_id == Service.HEAVY_TRANSITION_ID
+    ]
+
+    assert 1 <= len(dips) <= 5
+    assert len(dips) < len(directives) // 2
+    assert directives[0].transition_in.preset_id == Service.HEAVY_TRANSITION_ID
+    assert directives[-1].transition_out.preset_id == Service.HEAVY_TRANSITION_ID
+    # both sides of a cut always agree
+    for left, right in zip(directives, directives[1:], strict=False):
+        assert left.transition_out.preset_id == right.transition_in.preset_id
+
+
+def test_an_operator_override_keeps_its_own_transition() -> None:
+
+    scenes = [build_scene(scene_number=n, duration_seconds=4) for n in range(1, 8)]
+    base = genre_directive_service.generate(scene=scenes[2], genre_id="genre.horror")
+    override: SceneEditingDirectives = base.model_copy(deep=True)
+    directives = genre_directive_service.generate_many(
+        scenes=scenes, genre_id="genre.horror", overrides_by_scene={3: override}
+    )
+
+    assert directives[2].transition_in.preset_id == "transition.fade_black"
+    assert directives[2].transition_out.preset_id == "transition.fade_black"

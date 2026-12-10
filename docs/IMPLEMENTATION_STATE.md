@@ -1897,3 +1897,7 @@ Flat narration sounded mechanical: history/documentary/medical/top 10/travel/def
 - Review list (`src/desktop/views/voice_polish_card.py`, `VoicePolishController`): "Polish narration for speaking" (background thread), then per scene a tick, an editable line (a change to the words is refused), the written line for comparison, Remove, and Remove all. Changing anything after a voiceover exists marks `audio_timeline` and `render_result` stale (`InvalidationService.on_spoken_wording_changed`). The card says when tags are off for the project's voice mode and how to turn them on (Project settings, Voice model).
 - Not built: a side-by-side audio test of one scene in several versions; a Voice pitch control in Project settings; per-genre tag vocabularies.
 Tests: `tests/test_voice_polish.py`.
+
+## Dip-to-black thinning (2026-12-10)
+
+Horror/mystery/survival cut with `transition.fade_black` on every boundary (a 53 s horror render had 12 dips and read as a slideshow). `GenreDirectiveGenerationService.generate_many` now keeps the dip only on high-tension turns (next scene `tension_level` >= 75), the last cut, and at least 4 scenes apart (no tension data: about every 4th cut); other cuts become a 0.5 s `cross_dissolve`. Both sides of a cut are changed together, the opening fade-in and closing fade-out stay, scenes with an operator override are untouched. Not yet verified in a real render. Tests: `tests/test_genre_timeline_pipeline_service.py`.

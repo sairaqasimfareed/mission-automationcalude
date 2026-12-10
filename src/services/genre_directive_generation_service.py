@@ -167,7 +167,7 @@ class GenreDirectiveGenerationService:
                 "Editing overrides reference unknown " f"scene numbers: {unknown_text}"
             )
 
-        return [
+        directives = [
             self.generate(
                 scene=scene,
                 genre_id=genre_id,
@@ -178,6 +178,73 @@ class GenreDirectiveGenerationService:
                 key=lambda item: item.scene_number,
             )
         ]
+
+        self._vary_heavy_transitions(
+            scenes=scenes,
+            directives=directives,
+            protected=set(override_map),
+        )
+
+        return directives
+
+    # A dip to black on every cut felt like a slideshow (a 53 s horror video had 12). Heavy dips are kept for
+    # the beats that earn them; the other cuts dissolve.
+    HEAVY_TRANSITION_ID = "transition.fade_black"
+    SOFT_TRANSITION_ID = "transition.cross_dissolve"
+    SOFT_TRANSITION_SECONDS = 0.5
+    DIP_TENSION_THRESHOLD = 75
+    MIN_SCENES_BETWEEN_DIPS = 4
+
+    @classmethod
+    def _vary_heavy_transitions(
+        cls,
+        *,
+        scenes: list[Scene],
+        directives: list[SceneEditingDirectives],
+        protected: set[int],
+    ) -> None:
+        """For a genre whose cut is a dip to black: keep the dip on high-tension turns and the last cut (never
+        closer than MIN_SCENES_BETWEEN_DIPS scenes apart), and dissolve the rest. The first scene still fades in
+        and the last still fades out. Scenes with an operator override are not touched.
+        """
+
+        for index in range(len(directives) - 1):
+            left, right = directives[index], directives[index + 1]
+
+            if (
+                left.transition_out.preset_id != cls.HEAVY_TRANSITION_ID
+                or right.transition_in.preset_id != cls.HEAVY_TRANSITION_ID
+                or left.scene_number in protected
+                or right.scene_number in protected
+            ):
+                continue
+
+            tension = scenes[index + 1].tension_level
+            is_last_cut = index == len(directives) - 2
+            since_dip = index - cls._last_dip_index(directives, index)
+            turning = tension is not None and tension >= cls.DIP_TENSION_THRESHOLD
+            fallback = tension is None and since_dip >= cls.MIN_SCENES_BETWEEN_DIPS
+
+            if (turning or is_last_cut or fallback) and (
+                since_dip >= cls.MIN_SCENES_BETWEEN_DIPS or is_last_cut
+            ):
+                continue
+
+            for directive in (left.transition_out, right.transition_in):
+                directive.preset_id = cls.SOFT_TRANSITION_ID
+                directive.duration_seconds = cls.SOFT_TRANSITION_SECONDS
+
+    @classmethod
+    def _last_dip_index(
+        cls, directives: list[SceneEditingDirectives], before: int
+    ) -> int:
+        """Index of the latest earlier boundary that kept its dip (-MIN... when none yet)."""
+
+        for index in range(before - 1, -1, -1):
+            if directives[index].transition_out.preset_id == cls.HEAVY_TRANSITION_ID:
+                return index
+
+        return -cls.MIN_SCENES_BETWEEN_DIPS
 
     def apply_overrides(
         self,
