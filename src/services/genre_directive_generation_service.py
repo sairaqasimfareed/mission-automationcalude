@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Any
+from typing import Any, ClassVar
 
 from src.models.editing_directives import (
     AnimationDirective,
@@ -184,8 +184,167 @@ class GenreDirectiveGenerationService:
             directives=directives,
             protected=set(override_map),
         )
+        self._vary_camera_moves(
+            scenes=scenes, directives=directives, protected=set(override_map)
+        )
+        resolution = self.genre_registry.resolve(genre_id, allow_fallback=True)
+        shake_from = (
+            resolution.profile.editing.camera_shake_min_tension
+            if resolution.profile is not None
+            else None
+        )
+
+        if shake_from is not None:
+            self._add_camera_shake(
+                scenes=scenes,
+                directives=directives,
+                protected=set(override_map),
+                min_tension=shake_from,
+            )
 
         return directives
+
+    SHAKE_ID = "animation.camera_shake"
+    SHAKE_MAX_SECONDS = 2.0
+    SHAKE_MAX_SHARE = 0.34
+
+    @classmethod
+    def _add_camera_shake(
+        cls,
+        *,
+        scenes: list[Scene],
+        directives: list[SceneEditingDirectives],
+        protected: set[int],
+        min_tension: int,
+    ) -> None:
+        """A short shake at the start of a scene whose tension reaches `min_tension` (jump scares, reveals),
+        never on two scenes in a row and on at most about a third of the scenes. Stronger when tension is
+        higher. A scene with no tension value, or an operator override, never shakes."""
+
+        limit = max(1, int(len(directives) * cls.SHAKE_MAX_SHARE))
+        shaken = 0
+        previous_shaken = False
+
+        for scene, directive in zip(scenes, directives, strict=False):
+            tension = scene.tension_level
+            eligible = (
+                tension is not None
+                and tension >= min_tension
+                and directive.scene_number not in protected
+                and not previous_shaken
+                and shaken < limit
+            )
+
+            if not eligible or tension is None:
+                previous_shaken = False
+
+                continue
+
+            duration = min(
+                cls.SHAKE_MAX_SECONDS, scene.estimated_duration_seconds * 0.5
+            )
+
+            if duration <= 0:
+                previous_shaken = False
+
+                continue
+
+            if tension >= 90:
+                intensity = DirectiveIntensity.HIGH
+            elif tension >= 80:
+                intensity = DirectiveIntensity.MEDIUM
+            else:
+                intensity = DirectiveIntensity.LOW
+
+            directive.animations.append(
+                AnimationDirective(
+                    preset_id=cls.SHAKE_ID,
+                    intensity=intensity,
+                    start_offset_seconds=0.0,
+                    duration_seconds=duration,
+                )
+            )
+            shaken += 1
+            previous_shaken = True
+
+    # Every scene used the genre's one camera move (a whole video of slow zoom-ins). The move now rotates through
+    # a small family that suits the genre; a tense scene pushes in, never the same move twice in a row. A genre
+    # with no camera move (camera.none) stays still.
+    CAMERA_FAMILIES: ClassVar[dict[str, tuple[str, ...]]] = {
+        "camera.slow_zoom_in": (
+            "camera.slow_zoom_in",
+            "camera.pan_left",
+            "camera.slow_zoom_out",
+            "camera.pan_right",
+        ),
+        "camera.slow_zoom_out": (
+            "camera.slow_zoom_out",
+            "camera.pan_right",
+            "camera.slow_zoom_in",
+            "camera.pan_left",
+        ),
+        "camera.pan_left": (
+            "camera.pan_left",
+            "camera.slow_zoom_in",
+            "camera.pan_right",
+            "camera.slow_zoom_out",
+        ),
+        "camera.pan_right": (
+            "camera.pan_right",
+            "camera.slow_zoom_in",
+            "camera.pan_left",
+            "camera.slow_zoom_out",
+        ),
+        "camera.fast_zoom_in": (
+            "camera.fast_zoom_in",
+            "camera.pan_left",
+            "camera.fast_zoom_in",
+            "camera.pan_right",
+        ),
+    }
+    CAMERA_PUSH_TENSION = 75
+
+    @classmethod
+    def _vary_camera_moves(
+        cls,
+        *,
+        scenes: list[Scene],
+        directives: list[SceneEditingDirectives],
+        protected: set[int],
+    ) -> None:
+        if not directives:
+            return
+
+        family = cls.CAMERA_FAMILIES.get(directives[0].camera.preset_id)
+
+        if family is None:
+            return
+
+        push = (
+            "camera.fast_zoom_in"
+            if family[0] == "camera.fast_zoom_in"
+            else "camera.slow_zoom_in"
+        )
+        previous = ""
+
+        for index, directive in enumerate(directives):
+            if directive.scene_number in protected:
+                previous = directive.camera.preset_id
+
+                continue
+
+            tension = scenes[index].tension_level
+            choice = (
+                push
+                if tension is not None and tension >= cls.CAMERA_PUSH_TENSION
+                else family[index % len(family)]
+            )
+
+            if choice == previous:
+                choice = family[(index + 1) % len(family)]
+
+            directive.camera.preset_id = choice
+            previous = choice
 
     # A dip to black on every cut felt like a slideshow (a 53 s horror video had 12). Heavy dips are kept for
     # the beats that earn them; the other cuts dissolve.

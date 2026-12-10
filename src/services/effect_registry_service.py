@@ -919,6 +919,20 @@ class EffectRegistryService:
                 ],
             ),
             EffectPreset(
+                preset_id="animation.camera_shake",
+                category=EffectCategory.ANIMATION,
+                display_name="Camera Shake",
+                fallback_preset_id="animation.none",
+                implementation={
+                    "animation": "camera_shake",
+                    "speed": "fast",
+                },
+                tags=[
+                    "horror",
+                    "tension",
+                ],
+            ),
+            EffectPreset(
                 preset_id="animation.gentle_zoom_pulse",
                 category=EffectCategory.ANIMATION,
                 display_name="Gentle Zoom Pulse",

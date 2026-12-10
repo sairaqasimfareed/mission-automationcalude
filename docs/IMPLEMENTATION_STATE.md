@@ -1901,3 +1901,11 @@ Tests: `tests/test_voice_polish.py`.
 ## Dip-to-black thinning (2026-12-10)
 
 Horror/mystery/survival cut with `transition.fade_black` on every boundary (a 53 s horror render had 12 dips and read as a slideshow). `GenreDirectiveGenerationService.generate_many` now keeps the dip only on high-tension turns (next scene `tension_level` >= 75), the last cut, and at least 4 scenes apart (no tension data: about every 4th cut); other cuts become a 0.5 s `cross_dissolve`. Both sides of a cut are changed together, the opening fade-in and closing fade-out stay, scenes with an operator override are untouched. Not yet verified in a real render. Tests: `tests/test_genre_timeline_pipeline_service.py`.
+
+## Camera move varies per scene (2026-12-10)
+
+Every scene used the genre's single camera move. `GenreDirectiveGenerationService.generate_many` now rotates each scene through a small family around the genre's move (`CAMERA_FAMILIES`: slow zoom in/out and pans; fast genres alternate fast zoom-in with pans), pushes in on scenes with `tension_level` >= 75, never repeats a move back to back, and leaves `camera.none` genres (medical, default, storytelling-style still genres) still and operator-overridden scenes untouched. Not yet verified in a real render (the zoom/pan filters themselves were already used). Tests: `tests/test_genre_timeline_pipeline_service.py`.
+
+## Camera shake for horror (2026-12-10)
+
+New preset `animation.camera_shake` (effect registry) translated to a real scale-up + per-frame moving `crop` (two sine waves, offset never exceeds the scale-up margin, so no black edges; active only between the animation's start and end). `GenreEditingProfile.camera_shake_min_tension` (new, None = never; horror = 70). `GenreDirectiveGenerationService.generate_many` adds a 2 s shake at the start of a scene whose `tension_level` reaches it - LOW intensity from 70, MEDIUM from 80, HIGH from 90 - never on two scenes in a row, on at most about a third of the scenes; scenes without a tension value or with an operator override never shake. Verified with real FFmpeg (picture still before the window, moving inside, still after). Not yet seen in a full horror render. Tests: `tests/test_camera_shake.py`, `tests/test_genre_timeline_pipeline_service.py`.

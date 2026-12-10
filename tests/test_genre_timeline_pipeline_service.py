@@ -385,3 +385,68 @@ def test_an_operator_override_keeps_its_own_transition() -> None:
 
     assert directives[2].transition_in.preset_id == "transition.fade_black"
     assert directives[2].transition_out.preset_id == "transition.fade_black"
+
+
+def test_the_camera_move_varies_across_scenes_and_never_repeats_back_to_back() -> None:
+    scenes = [build_scene(scene_number=n, duration_seconds=4) for n in range(1, 13)]
+    scenes[6].tension_level = 90
+    directives = genre_directive_service.generate_many(
+        scenes=scenes, genre_id="genre.horror"
+    )
+    moves = [d.camera.preset_id for d in directives]
+
+    assert len(set(moves)) >= 3
+    assert all(a != b for a, b in zip(moves, moves[1:], strict=False))
+    assert moves[6] == "camera.slow_zoom_in"
+
+
+def test_a_genre_with_no_camera_move_stays_still() -> None:
+    scenes = [build_scene(scene_number=n, duration_seconds=4) for n in range(1, 6)]
+    directives = genre_directive_service.generate_many(
+        scenes=scenes, genre_id="genre.medical"
+    )
+
+    assert {d.camera.preset_id for d in directives} == {"camera.none"}
+
+
+def test_horror_shakes_only_on_high_tension_scenes_and_never_back_to_back() -> None:
+    scenes = [build_scene(scene_number=n, duration_seconds=6) for n in range(1, 13)]
+
+    for n, tension in {2: 40, 5: 85, 6: 95, 9: 92}.items():
+        scenes[n - 1].tension_level = tension
+
+    directives = genre_directive_service.generate_many(
+        scenes=scenes, genre_id="genre.horror"
+    )
+    shaken = [
+        d.scene_number
+        for d in directives
+        if any(a.preset_id == "animation.camera_shake" for a in d.animations)
+    ]
+
+    assert shaken == [
+        5,
+        9,
+    ]  # 6 follows a shaken scene; 2 is calm; the rest have no tension value
+    first = next(
+        a for a in directives[4].animations if a.preset_id == "animation.camera_shake"
+    )
+    assert first.duration_seconds == 2.0 and first.start_offset_seconds == 0.0
+
+
+def test_other_genres_and_scenes_without_tension_never_shake() -> None:
+    scenes = [build_scene(scene_number=n, duration_seconds=6) for n in range(1, 6)]
+
+    for scene in scenes:
+        scene.tension_level = 99
+
+    for genre in ("genre.history", "genre.documentary"):
+        directives = genre_directive_service.generate_many(
+            scenes=scenes, genre_id=genre
+        )
+
+        assert not any(
+            a.preset_id == "animation.camera_shake"
+            for d in directives
+            for a in d.animations
+        )

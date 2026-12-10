@@ -71,6 +71,7 @@ class VideoFilterTranslationService:
         "animation.slow_parallax_reverse",
         "animation.slow_pan_vertical",
         "animation.gentle_zoom_pulse",
+        "animation.camera_shake",
     }
 
     def translate_scene_node(
@@ -1045,6 +1046,86 @@ class VideoFilterTranslationService:
 
         return filters
 
+    # Camera shake (2026-12-10): the picture is scaled up a little and cropped back to size with an offset that
+    # changes every frame (two sine waves of different speeds, so it does not look like a regular wobble). The
+    # offset never exceeds the margin the scale-up leaves, so no black edge shows. It runs only between the
+    # animation's start and end (a few seconds of a tense scene), by multiplying the offset by between(t,..).
+    _SHAKE_MARGIN_BY_INTENSITY = {
+        "very_low": 0.020,
+        "low": 0.030,
+        "medium": 0.045,
+        "high": 0.060,
+        "very_high": 0.075,
+    }
+
+    def _translate_camera_shake(
+        self,
+        *,
+        render_node: RenderNode,
+        execution: AnimationExecution,
+        input_label: str,
+        output_label: str,
+        width: int,
+        height: int,
+        capabilities: FFmpegCapabilities,
+    ) -> VideoFilterTranslation:
+        self._require_filter(capabilities, "scale")
+        self._require_filter(capabilities, "crop")
+
+        margin = self._SHAKE_MARGIN_BY_INTENSITY.get(
+            str(getattr(execution.intensity, "value", execution.intensity)), 0.045
+        )
+        big_width = 2 * round(width * (1 + margin) / 2)
+        big_height = 2 * round(height * (1 + margin) / 2)
+        max_x = (big_width - width) / 2
+        max_y = (big_height - height) / 2
+        start = self._number(execution.local_start_offset_seconds)
+        end = self._number(execution.local_end_offset_seconds)
+        gate = f"between(t,{start},{end})"
+        scaled = f"{input_label}_shake"
+
+        filters = [
+            FilterNode(
+                media_type=FilterMediaType.VIDEO,
+                filter_name="scale",
+                input_labels=[input_label],
+                output_labels=[scaled],
+                options={"w": str(big_width), "h": str(big_height)},
+                source_render_node_id=str(render_node.id),
+            ),
+            FilterNode(
+                media_type=FilterMediaType.VIDEO,
+                filter_name="crop",
+                input_labels=[scaled],
+                output_labels=[output_label],
+                options={
+                    "w": str(width),
+                    "h": str(height),
+                    "x": (
+                        f"'{self._number(max_x)}+{self._number(max_x * 0.85)}*{gate}"
+                        "*(0.62*sin(t*47.3)+0.38*sin(t*83.1+1.7))'"
+                    ),
+                    "y": (
+                        f"'{self._number(max_y)}+{self._number(max_y * 0.85)}*{gate}"
+                        "*(0.62*sin(t*53.9+0.8)+0.38*sin(t*91.7+2.4))'"
+                    ),
+                    "exact": "1",
+                },
+                source_render_node_id=str(render_node.id),
+            ),
+        ]
+        translation = self._active(
+            render_node=render_node,
+            input_label=input_label,
+            output_label=output_label,
+            filters=filters,
+        )
+        translation.warnings.append(
+            "Camera shake is a scale-up and moving crop (no black edges)."
+        )
+
+        return translation
+
     def _translate_animation(
         self,
         *,
@@ -1077,6 +1158,17 @@ class VideoFilterTranslationService:
         if execution.preset_id not in self._SUPPORTED_ANIMATION_PRESETS:
             raise ValueError(
                 "Unsupported FFmpeg animation preset: " f"{execution.preset_id}."
+            )
+
+        if execution.preset_id == "animation.camera_shake":
+            return self._translate_camera_shake(
+                render_node=render_node,
+                execution=execution,
+                input_label=input_label,
+                output_label=output_label,
+                width=width,
+                height=height,
+                capabilities=capabilities,
             )
 
         self._require_filter(

@@ -291,7 +291,7 @@ assert (
             active_only=True,
         )
     )
-    == 6
+    == 7  # camera_shake (2026-12-10)
 )
 
 

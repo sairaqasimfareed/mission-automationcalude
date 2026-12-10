@@ -530,6 +530,9 @@ class GenreEditingProfile(MissionBaseModel):
         default_factory=list,
     )
 
+    # A scene whose tension_level reaches this gets a short camera shake (None = this genre never shakes).
+    camera_shake_min_tension: int | None = Field(default=None, ge=0, le=100)
+
     music_preset_id: str = "music.none"
 
     sound_effect_preset_ids: list[str] = Field(

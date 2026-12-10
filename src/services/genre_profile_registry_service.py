@@ -539,6 +539,7 @@ class GenreProfileRegistryService:
                         "animation.slow_parallax",
                         "animation.gentle_zoom_pulse",
                     ],
+                    camera_shake_min_tension=70,
                     music_preset_id=("music.horror_low_drone"),
                     sound_effect_preset_ids=[
                         "sfx.door_creak",
