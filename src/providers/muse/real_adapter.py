@@ -40,6 +40,12 @@ DEFAULT_MUSE_DOWNLOAD_ROOT = Path("data/muse_downloads")
 # was corrected against, 2026-09-29.
 _VIDEO_SELECTOR = "video:not([aria-hidden='true'])"
 
+# Live, 2026-12-11: Muse now delivers a finished clip as an attachment card ("Open animated video
+# scene-002_8s_v4.mp4"): a thumbnail picture with a duration, and NO <video> element until it is opened. While
+# the clip is still loading the card holds a `chat-video-placeholder`. The card's own message id is its identity.
+_VIDEO_CARD_SELECTOR = '[data-testid="hatch-chat-attachment-presentation-video"] [role="button"][aria-label^="Open"]'
+_CARD_KEY_PREFIX = "card:"
+
 
 class MuseUIChangedError(RuntimeError):
     """
@@ -832,6 +838,13 @@ class MuseRealUIAdapter(MuseUIProvider):
         resolved_src = self._resolved_video_src.get(attempt_key)
 
         if resolved_src is not None:
+            if resolved_src.startswith(_CARD_KEY_PREFIX):
+                message_id = resolved_src[len(_CARD_KEY_PREFIX) :]
+
+                return page.locator(
+                    f'[data-message-id="{message_id}"] {_VIDEO_CARD_SELECTOR}'
+                )
+
             return page.locator(f'{_VIDEO_SELECTOR}[src="{resolved_src}"]')
 
         known_srcs = self._known_video_srcs_at_submit.get(attempt.profile_id, set())
@@ -850,7 +863,59 @@ class MuseRealUIAdapter(MuseUIProvider):
 
                 return candidate
 
+        return self._latest_video_card(page, attempt, known_srcs)
+
+    def _latest_video_card(
+        self, page: Page, attempt: MuseGenerationAttempt, known: set[str]
+    ) -> Locator | None:
+        """The first finished attachment card that is new since submit and follows this attempt's prompt."""
+
+        cards = page.locator(_VIDEO_CARD_SELECTOR)
+
+        for index in range(cards.count()):
+            card = cards.nth(index)
+            message_id = self._card_message_id(card)
+
+            if not message_id or f"{_CARD_KEY_PREFIX}{message_id}" in known:
+                continue
+
+            if not self._card_is_ready(card):
+                continue
+
+            if self._follows_submitted_prompt(card, attempt):
+                self._resolved_video_src[str(attempt.id)] = (
+                    f"{_CARD_KEY_PREFIX}{message_id}"
+                )
+
+                return card
+
         return None
+
+    @staticmethod
+    def _card_message_id(card: Locator) -> str | None:
+        try:
+            value = card.evaluate(
+                "(el) => { const m = el.closest('[data-message-item]');"
+                " return m ? m.getAttribute('data-message-id') : null; }"
+            )
+        except PlaywrightError:
+            return None
+
+        return value if isinstance(value, str) and value else None
+
+    @staticmethod
+    def _card_is_ready(card: Locator) -> bool:
+        """A card is finished once its thumbnail picture has loaded (no placeholder box any more)."""
+
+        try:
+            ready = card.evaluate(
+                "(el) => !el.querySelector('[data-testid=\"chat-video-placeholder\"]')"
+                " && !!el.querySelector('img[src]')"
+            )
+        except PlaywrightError:
+            return False
+
+        return bool(ready)
 
     def _follows_submitted_prompt(
         self, candidate: Locator, attempt: MuseGenerationAttempt
@@ -923,6 +988,14 @@ class MuseRealUIAdapter(MuseUIProvider):
 
             if src:
                 srcs.add(src)
+
+        cards = page.locator(_VIDEO_CARD_SELECTOR)
+
+        for index in range(cards.count()):
+            message_id = MuseRealUIAdapter._card_message_id(cards.nth(index))
+
+            if message_id:
+                srcs.add(f"{_CARD_KEY_PREFIX}{message_id}")
 
         return srcs
 
