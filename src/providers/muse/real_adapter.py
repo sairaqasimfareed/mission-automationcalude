@@ -685,6 +685,9 @@ class MuseRealUIAdapter(MuseUIProvider):
                     .filter((i) => (i.textContent || '').replace(/\\s+/g, ' ').includes(anchor)).length""",
                 anchor,
             )
+            if count == self._DIAGNOSTIC_EVERY:
+                self._save_page_snapshot(page, attempt)
+
             logger.info(
                 "muse.observe.diagnostic scene=%s polls=%s videos=%s prompt_messages=%s | %s",
                 attempt.request.scene_number,
@@ -695,6 +698,22 @@ class MuseRealUIAdapter(MuseUIProvider):
             )
         except Exception as error:  # noqa: BLE001 - diagnostics must never break a poll
             logger.info("muse.observe.diagnostic could not read the page: %s", error)
+
+    @staticmethod
+    def _save_page_snapshot(page: Page, attempt: MuseGenerationAttempt) -> None:
+        """Save the page's HTML (local only) so a reply that never shows up as a <video> can be inspected."""
+
+        try:
+            folder = Path("data") / "muse_debug"
+            folder.mkdir(parents=True, exist_ok=True)
+            target = (
+                folder
+                / f"scene{attempt.request.scene_number}-{str(attempt.id)[:8]}.html"
+            )
+            target.write_text(page.content(), encoding="utf-8")
+            logger.info("muse.observe.diagnostic page saved to %s", target)
+        except Exception as error:  # noqa: BLE001 - diagnostics must never break a poll
+            logger.info("muse.observe.diagnostic could not save the page: %s", error)
 
     def _refusal_reply(self, page: Page, attempt: MuseGenerationAttempt) -> str | None:
         """Muse's reply text after this attempt's own prompt when it reads as a refusal,
