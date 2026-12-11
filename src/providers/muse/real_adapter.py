@@ -174,6 +174,9 @@ class MuseRealUIAdapter(MuseUIProvider):
         # to any further videos appearing or the DOM reordering after
         # a page reload/restore in between.
         self._resolved_video_src: dict[str, str] = {}
+        # Polls that found no finished video, per attempt id: every _DIAGNOSTIC_EVERY-th one logs what the page
+        # actually holds, so a clip that is visibly finished in Muse but never picked up can be explained.
+        self._empty_polls: dict[str, int] = {}
 
     @property
     def _action_timeout_ms(self) -> float:
@@ -404,6 +407,7 @@ class MuseRealUIAdapter(MuseUIProvider):
                 )
 
             if video is None:
+                self._log_empty_poll(page, attempt)
                 refusal = self._refusal_reply(page, attempt)
 
                 if refusal is not None:
@@ -646,6 +650,51 @@ class MuseRealUIAdapter(MuseUIProvider):
         return (
             page.get_by_placeholder(self._names.message_input_placeholder).count() > 0
         )
+
+    _DIAGNOSTIC_EVERY = 8
+
+    def _log_empty_poll(self, page: Page, attempt: MuseGenerationAttempt) -> None:
+        """Every few empty polls, log what the page holds: how many videos, each one's src state, whether it was
+        already known at submit and whether it sits after this attempt's prompt. Never raises.
+        """
+
+        key = str(attempt.id)
+        count = self._empty_polls.get(key, 0) + 1
+        self._empty_polls[key] = count
+
+        if count % self._DIAGNOSTIC_EVERY != 0:
+            return
+
+        try:
+            known = self._known_video_srcs_at_submit.get(attempt.profile_id, set())
+            videos = page.locator(_VIDEO_SELECTOR)
+            rows: list[str] = []
+
+            for index in range(min(videos.count(), 12)):
+                candidate = videos.nth(index)
+                src = candidate.get_attribute("src")
+                follows = self._follows_submitted_prompt(candidate, attempt)
+                rows.append(
+                    f"#{index} src={'none' if not src else src[-12:]} "
+                    f"known_at_submit={src in known if src else '-'} after_prompt={follows}"
+                )
+
+            anchor = " ".join(attempt.request.prompt.split())[-_PROMPT_ANCHOR_CHARS:]
+            prompts = page.evaluate(
+                """(anchor) => Array.from(document.querySelectorAll('[data-message-item]'))
+                    .filter((i) => (i.textContent || '').replace(/\\s+/g, ' ').includes(anchor)).length""",
+                anchor,
+            )
+            logger.info(
+                "muse.observe.diagnostic scene=%s polls=%s videos=%s prompt_messages=%s | %s",
+                attempt.request.scene_number,
+                count,
+                videos.count(),
+                prompts,
+                "; ".join(rows) or "no video elements",
+            )
+        except Exception as error:  # noqa: BLE001 - diagnostics must never break a poll
+            logger.info("muse.observe.diagnostic could not read the page: %s", error)
 
     def _refusal_reply(self, page: Page, attempt: MuseGenerationAttempt) -> str | None:
         """Muse's reply text after this attempt's own prompt when it reads as a refusal,
