@@ -6,6 +6,7 @@ from uuid import UUID
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
+from src.browser.login_window_check import LoginWindow
 from src.desktop.job_store import JobStore
 from src.desktop.views.clip_workspace_view import ClipWorkspaceView
 from src.desktop.views.compiled_prompt_view import CompiledPromptView
@@ -163,6 +164,7 @@ class ProjectWorkspaceView(QWidget):
         scene_video_generation_service: SceneVideoGenerationService | None = None,
         scene_generation_dispatch_service: SceneGenerationDispatchService | None = None,
         provider_registry: ProviderRegistry | None = None,
+        login_window_check: Callable[[], list[LoginWindow]] | None = None,
         source_planning_service_factory: (
             Callable[[], SourcePlanningService] | None
         ) = None,
@@ -264,6 +266,7 @@ class ProjectWorkspaceView(QWidget):
             provider_registry=provider_registry,
             recompile_prompts=content_intelligence_pipeline.run_cinematic_prompt_compilation,
             source_planning_service_factory=source_planning_service_factory,
+            login_window_check=login_window_check,
         )
         self.compiled_prompts = CompiledPromptView(
             job_store=job_store,

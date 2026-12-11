@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.browser.login_window_check import LoginWindow, login_window_message
 from src.desktop.icons import icon
 from src.desktop.job_store import JobStore
 from src.desktop.notifications import begin_busy, end_busy, notify_success
@@ -473,6 +474,7 @@ class ClipWorkspaceView(QWidget):
         reference_refresh_service: ReferenceRefreshService | None = None,
         recompile_prompts: Callable[[VideoJob], object] | None = None,
         scene_reference_service: SceneReferenceService | None = None,
+        login_window_check: Callable[[], list[LoginWindow]] | None = None,
         source_planning_service_factory: (
             Callable[[], SourcePlanningService] | None
         ) = None,
@@ -518,6 +520,7 @@ class ClipWorkspaceView(QWidget):
         # The source planner (stock or AI per scene). A factory, so the stock accounts the operator has set up
         # at the moment of the click are the ones searched.
         self._source_planning_service_factory = source_planning_service_factory
+        self._login_window_check = login_window_check
         self._planning_job_ids: set[UUID] = set()
         self._planning_threads: dict[UUID, tuple[QThread, _SourcePlanWorker]] = {}
         self._planning_notices: dict[UUID, tuple[str, str]] = {}
@@ -2463,6 +2466,19 @@ class ClipWorkspaceView(QWidget):
             # Already generating for this job - defense in depth, the
             # UI already reflects this via disabled buttons.
             return
+
+        # A sign-in Chrome left open on a provider profile would make the app lose its own window.
+        if self._login_window_check is not None:
+            windows = self._login_window_check()
+
+            if windows:
+                QMessageBox.warning(
+                    self,
+                    "Close the sign-in window first",
+                    login_window_message(windows),
+                )
+
+                return
 
         thread = QThread()
         worker = _SceneVideoGenerationWorker(

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from src.browser.flow_browser_worker import FlowBrowserWorker
 from src.browser.flow_profile_paths import UnsafeProfileIdError, profile_directory
+from src.browser.login_window_check import app_window_message, find_login_windows
 from src.browser.manual_signin_bootstrap import (
     find_real_chrome_executable,
     manual_sign_in_command,
@@ -355,6 +356,22 @@ class MuseProviderPanelView(QWidget):
             profile_id, root=DEFAULT_MUSE_PROFILES_ROOT
         ).resolve()
         directory.mkdir(parents=True, exist_ok=True)
+
+        # The app may be driving this very account right now (a generation): the sign-in window would collide.
+        driven = [
+            w
+            for w in find_login_windows(app_driven=True)
+            if w.provider == "Muse" and w.profile_id == profile_id
+        ]
+
+        if (
+            driven
+            and QMessageBox.question(
+                self, "A generation may be running", app_window_message(driven)
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
 
         chrome_executable = find_real_chrome_executable()
 

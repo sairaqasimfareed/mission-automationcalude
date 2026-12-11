@@ -6,6 +6,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QToolBar
 
+from src.browser.login_window_check import find_login_windows
 from src.desktop import services
 from src.desktop.icons import app_icon, primary_icon
 from src.desktop.job_store import JobStore
@@ -125,6 +126,7 @@ class MainWindow(QMainWindow):
             ),
             provider_registry=services.get_infrastructure().provider_registry,
             source_planning_service_factory=services.get_source_planning_service,
+            login_window_check=find_login_windows,
             voice_polish_service_factory=services.get_voice_polish_service,
             opening_title_card_service=_get_opening_title_card_service_or_none(),
             on_back=self.show_dashboard,

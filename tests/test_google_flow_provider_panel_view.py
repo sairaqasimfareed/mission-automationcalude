@@ -28,6 +28,17 @@ from src.services.secrets.provider_secret_manager import (  # noqa: E402
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_real_chrome_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Open Login warning scans the machine's real Chrome processes; a real app window on the same account
+    id must never change these tests."""
+
+    monkeypatch.setattr(
+        "src.desktop.views.google_flow_provider_panel_view.find_login_windows",
+        lambda **_: [],
+    )
+
+
 @pytest.fixture(scope="module")
 def qapp() -> Iterator[QApplication]:
     app = QApplication.instance() or QApplication([])
