@@ -1660,8 +1660,10 @@ class GenreProfileRegistryService:
                 ),
                 editing=GenreEditingProfile(
                     camera_preset_id="camera.none",
-                    transition_in_preset_id="transition.cut",
-                    transition_out_preset_id="transition.cut",
+                    # A short dissolve, not a hard cut: with voice and picture in step, bare cuts every
+                    # few seconds read as a slideshow (2026-12-11).
+                    transition_in_preset_id="transition.cross_dissolve",
+                    transition_out_preset_id="transition.cross_dissolve",
                     visual_preset_ids=[
                         "visual.high_contrast_punch",
                     ],
@@ -1674,7 +1676,7 @@ class GenreProfileRegistryService:
                     # the same bold energy fits its subtitles too.
                     subtitle_preset_id="subtitle.bold_punchy",
                     maximum_active_effects=10,
-                    default_transition_duration_seconds=0.25,
+                    default_transition_duration_seconds=0.3,
                     default_music_volume_percent=20.0,
                 ),
                 thumbnail=GenreThumbnailProfile(

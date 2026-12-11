@@ -874,7 +874,7 @@ def test_build_forwards_render_output_root_to_render_stage(tmp_path: Path) -> No
 
 
 def test_a_genre_that_only_hard_cuts_has_no_crossfade_correction() -> None:
-    """Comedy and medical cut with no overlap, so the timing code must not subtract a crossfade at every cut
+    """Medical cuts with no overlap, so the timing code must not subtract a crossfade at every cut
     (it made voice, effects and subtitles run ahead of the picture)."""
 
     registry = GenreProfileRegistryService.with_default_profiles()
@@ -885,7 +885,7 @@ def test_a_genre_that_only_hard_cuts_has_no_crossfade_correction() -> None:
 
         return float(stages[-1]._transition_duration_seconds)  # type: ignore[attr-defined]
 
-    assert render_stage_transition("genre.comedy") == 0.0
+    assert render_stage_transition("genre.comedy") == 0.3  # dissolves since 2026-12-11
     assert render_stage_transition("genre.medical") == 0.0
     assert render_stage_transition("genre.mystery") == 0.7
     assert render_stage_transition("genre.reaction") == 0.3
