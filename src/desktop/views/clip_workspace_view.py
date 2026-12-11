@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import UUID
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -179,6 +179,35 @@ def _sub_clip_status_role(status_text: str) -> str:
         return "success"
 
     return "warning"
+
+
+def _load_picture(path: str) -> QPixmap:
+    """A picture for a thumbnail. Qt first; when Qt cannot decode the file (some JPEG/PNG/WebP variants), Pillow
+    is tried, so a picture that is really on disk is not hidden. A null pixmap means it truly cannot be read.
+    """
+
+    pixmap = QPixmap(path)
+
+    if not pixmap.isNull():
+        return pixmap
+
+    try:
+        from PIL import Image
+
+        with Image.open(path) as picture:
+            rgba = picture.convert("RGBA")
+            data = rgba.tobytes("raw", "RGBA")
+            image = QImage(
+                data,
+                rgba.width,
+                rgba.height,
+                4 * rgba.width,
+                QImage.Format.Format_RGBA8888,
+            )
+
+            return QPixmap.fromImage(image.copy())
+    except Exception:  # noqa: BLE001 - an unreadable file just has no thumbnail
+        return QPixmap()
 
 
 class _SceneVideoGenerationWorker(QObject):
@@ -1635,7 +1664,7 @@ class ClipWorkspaceView(QWidget):
             if path in uploaded_paths:
                 continue  # drawn below, each with its own remove button
 
-            pixmap = QPixmap(path)
+            pixmap = _load_picture(path)
 
             if pixmap.isNull():
                 continue
@@ -1671,15 +1700,24 @@ class ClipWorkspaceView(QWidget):
             line.addLayout(cell)
 
         for upload in uploads:
-            pixmap = QPixmap(upload.source_path)
-
-            if pixmap.isNull():
-                continue
+            pixmap = _load_picture(upload.source_path)
 
             picture = QLabel()
-            picture.setPixmap(
-                pixmap.scaledToWidth(72, Qt.TransformationMode.SmoothTransformation)
-            )
+
+            if pixmap.isNull():
+                # Qt and Pillow both failed to draw it: say so and keep the cross, so the picture can be
+                # removed - never silently hide an uploaded picture (the operator then thinks nothing happened).
+                picture.setText(
+                    "This picture cannot be shown.\nIt will still be sent; remove\nit if it looks wrong."
+                )
+                picture.setWordWrap(True)
+                picture.setMaximumWidth(150)
+                picture.setStyleSheet("color: #b45309;")
+            else:
+                picture.setPixmap(
+                    pixmap.scaledToWidth(72, Qt.TransformationMode.SmoothTransformation)
+                )
+
             cell = QVBoxLayout()
             cross = QPushButton()
             cross.setIcon(icon("x-circle"))
@@ -1916,16 +1954,31 @@ class ClipWorkspaceView(QWidget):
         if not file_paths:
             return
 
+        scene = next((s for s in job.scenes if s.scene_number == scene_number), None)
+        before = len(scene.extra_reference_asset_ids) if scene is not None else 0
+
         try:
             added, problems = self._scene_reference_service.add_uploaded_references(
                 job, scene_number, file_paths
             )
-        except ValueError as error:
-            problems = [str(error)]
+        except (
+            Exception
+        ) as error:  # noqa: BLE001 - a slot must never swallow a failure silently
+            problems = [str(error) or type(error).__name__]
             added = 0
 
         if added:
             self._job_store.add(job)
+            new = (
+                (len(scene.extra_reference_asset_ids) - before)
+                if scene is not None
+                else added
+            )
+            notify_success(
+                f"Scene {scene_number}: added {new} picture(s)."
+                if new
+                else f"Scene {scene_number} already has that picture."
+            )
 
         if problems:
             self._record_error(

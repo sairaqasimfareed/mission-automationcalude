@@ -350,7 +350,6 @@ class GenreDirectiveGenerationService:
     # the beats that earn them; the other cuts dissolve.
     HEAVY_TRANSITION_ID = "transition.fade_black"
     SOFT_TRANSITION_ID = "transition.cross_dissolve"
-    SOFT_TRANSITION_SECONDS = 0.5
     DIP_TENSION_THRESHOLD = 75
     MIN_SCENES_BETWEEN_DIPS = 4
 
@@ -389,9 +388,12 @@ class GenreDirectiveGenerationService:
             ):
                 continue
 
+            # Only the look changes. The LENGTH stays the genre's own default: every later step (voice,
+            # sound effects, music, subtitles) places things on a timeline that assumes that one length at
+            # every cut, so a shorter dissolve here made the picture run later than the voice (4 s by the
+            # last scene of a 25-scene mystery video, 2026-12-11).
             for directive in (left.transition_out, right.transition_in):
                 directive.preset_id = cls.SOFT_TRANSITION_ID
-                directive.duration_seconds = cls.SOFT_TRANSITION_SECONDS
 
     @classmethod
     def _last_dip_index(

@@ -278,6 +278,14 @@ class AssetStorageService:
 
         existing_asset = self._find_by_hash(content_hash)
 
+        # An indexed copy whose file is gone (a project opened on another computer keeps the old absolute
+        # path) must not be "reused": it is copied in again below and the index entry is pointed at the new copy.
+        stale_asset: IndexedAsset | None = None
+
+        if existing_asset is not None and not Path(existing_asset.file_path).is_file():
+            stale_asset = existing_asset
+            existing_asset = None
+
         if existing_asset is not None:
             return AssetStorageResult(
                 success=True,
@@ -329,6 +337,22 @@ class AssetStorageService:
             )
 
         file_size_bytes = destination.stat().st_size
+
+        if stale_asset is not None:
+            stale_asset.file_path = str(destination.resolve())
+            stale_asset.file_size_bytes = file_size_bytes
+
+            return AssetStorageResult(
+                success=True,
+                asset=stale_asset,
+                reused_existing=True,
+                copied_new_file=True,
+                message=("The picture file was missing and has been stored again."),
+                metadata={
+                    "content_hash": content_hash,
+                    "destination_path": str(destination.resolve()),
+                },
+            )
 
         cleaned_title = (
             title.strip()

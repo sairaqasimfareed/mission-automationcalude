@@ -324,10 +324,20 @@ class RenderWorkflowStageFactory:
         except (KeyError, ValueError):
             resolved_genre_profile = None
 
+        # A genre that hard-cuts both ways (comedy, medical) has NO overlap at its cuts, so nothing is
+        # shortened there: the timing code must not subtract a crossfade at every cut, or voice, effects,
+        # music and subtitles end up ahead of the picture by that much per cut (0.25 s x ~30 cuts in a
+        # comedy video, 2026-12-11).
         transition_duration_seconds = (
-            resolved_genre_profile.editing.default_transition_duration_seconds
-            if resolved_genre_profile is not None
-            else 0.0
+            0.0
+            if resolved_genre_profile is None
+            or (
+                resolved_genre_profile.editing.transition_in_preset_id
+                == "transition.cut"
+                and resolved_genre_profile.editing.transition_out_preset_id
+                == "transition.cut"
+            )
+            else resolved_genre_profile.editing.default_transition_duration_seconds
         )
 
         letterbox_enabled = (

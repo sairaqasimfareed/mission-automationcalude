@@ -159,6 +159,32 @@ class SceneCompletenessService:
         return state_value
 
     @staticmethod
+    def _reason_suffix(
+        attempt: GoogleFlowGenerationAttempt | MuseGenerationAttempt,
+    ) -> str:
+        """Why: the attempt's own failure message, else the last note on its history (e.g. "the attach
+        button did not appear"), so a stuck scene says what went wrong instead of only the state.
+        """
+
+        failure = getattr(attempt, "failure", None)
+        reason = str(getattr(failure, "message", "") or "").strip()
+
+        if not reason:
+            for transition in reversed(
+                list(getattr(attempt, "state_history", []) or [])
+            ):
+                note = str(getattr(transition, "detail", "") or "").strip()
+
+                if note:
+                    reason = note
+
+                    break
+
+        reason = " ".join(reason.split())[:300]
+
+        return f" Reason: {reason}" if reason else ""
+
+    @staticmethod
     def _latest_attempt_for_scene(
         job: VideoJob, scene_number: int, *, clip_sequence_index: int = 0
     ) -> GoogleFlowGenerationAttempt | MuseGenerationAttempt | None:
@@ -268,6 +294,7 @@ class SceneCompletenessService:
                 detail=(
                     f"Attempt is at {attempt.state.value} - requires operator "
                     "attention before this scene can be attached."
+                    + cls._reason_suffix(attempt)
                 ),
             )
 

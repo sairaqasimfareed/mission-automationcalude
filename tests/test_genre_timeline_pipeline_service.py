@@ -374,6 +374,28 @@ def test_a_dip_to_black_genre_does_not_dip_on_every_cut() -> None:
         assert left.transition_out.preset_id == right.transition_in.preset_id
 
 
+def test_every_cut_keeps_the_genres_own_transition_length() -> None:
+    """The render places voice, effects, music and subtitles assuming ONE transition length at every cut (the
+    genre's default). A softened dip that was shorter made the picture run later than the voice.
+    """
+
+    for genre_id, expected in (
+        ("genre.horror", 0.8),
+        ("genre.mystery", 0.7),
+        ("genre.survival", 0.7),
+    ):
+        scenes = [build_scene(scene_number=n, duration_seconds=4) for n in range(1, 15)]
+        scenes[4].tension_level = 90
+        directives = genre_directive_service.generate_many(
+            scenes=scenes, genre_id=genre_id
+        )
+
+        for directive in directives[:-1]:
+            assert directive.transition_out.duration_seconds == expected
+        for directive in directives[1:]:
+            assert directive.transition_in.duration_seconds == expected
+
+
 def test_an_operator_override_keeps_its_own_transition() -> None:
 
     scenes = [build_scene(scene_number=n, duration_seconds=4) for n in range(1, 8)]

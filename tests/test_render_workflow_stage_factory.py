@@ -535,6 +535,8 @@ def test_build_forwards_the_resolved_genres_transition_duration_to_voice_stage()
                 genre_id="genre.test_documentary",
                 display_name="Test Documentary",
                 editing=GenreEditingProfile(
+                    transition_in_preset_id="transition.cross_dissolve",
+                    transition_out_preset_id="transition.cross_dissolve",
                     default_transition_duration_seconds=0.6,
                 ),
             ),
@@ -869,3 +871,21 @@ def test_build_forwards_render_output_root_to_render_stage(tmp_path: Path) -> No
         tmp_path.resolve()
     )
     assert render_stage_for(factory_with(None))._render_output_root is None
+
+
+def test_a_genre_that_only_hard_cuts_has_no_crossfade_correction() -> None:
+    """Comedy and medical cut with no overlap, so the timing code must not subtract a crossfade at every cut
+    (it made voice, effects and subtitles run ahead of the picture)."""
+
+    registry = GenreProfileRegistryService.with_default_profiles()
+    factory = _factory(genre_profile_registry_service=registry)
+
+    def render_stage_transition(genre_id: str) -> float:
+        stages = factory.build(voice_blueprints=[_blueprint()], genre_id=genre_id)
+
+        return float(stages[-1]._transition_duration_seconds)  # type: ignore[attr-defined]
+
+    assert render_stage_transition("genre.comedy") == 0.0
+    assert render_stage_transition("genre.medical") == 0.0
+    assert render_stage_transition("genre.mystery") == 0.7
+    assert render_stage_transition("genre.reaction") == 0.3
