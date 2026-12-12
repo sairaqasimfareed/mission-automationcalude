@@ -28,6 +28,7 @@ from src.services.render_orchestrator_service import (
 from src.services.render_workflow_stage_factory import (
     RenderWorkflowStageFactory,
 )
+from src.services.smart_edit_service import SmartEditService
 from src.services.voice_cast_service import attach_line_blueprints, narrator_profile_id
 from src.services.voice_resolution_runtime import (
     VoiceResolutionRequest,
@@ -107,6 +108,11 @@ class ProjectRenderRuntimeFactory:
         self,
     ) -> PipelineResumePlannerService | None:
         return self._resume_planner_service
+
+    def smart_edit_service(self) -> SmartEditService | None:
+        """The service that picks each scene's edit (None when the render runtime was built without one)."""
+
+        return self._stage_factory.smart_edit_service
 
     def preview_service(self) -> CutPreviewService:
         """A renderer for a few seconds of one cut or scene, built from the same parts as a full render."""

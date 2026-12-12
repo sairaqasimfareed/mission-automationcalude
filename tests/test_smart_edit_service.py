@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from src.models.editing_directives import (
@@ -12,6 +14,7 @@ from src.models.editing_directives import (
 from src.models.scene import Scene
 from src.models.smart_edit import SceneEditChoice, SmartEditPlan
 from src.models.video_job import VideoJob
+from src.pipeline.timeline_stage import TimelinePipelineStage
 from src.services.effect_registry_service import EffectRegistryService
 from src.services.genre_directive_generation_service import (
     GenreDirectiveGenerationService,
@@ -215,3 +218,14 @@ def test_a_failed_call_says_why() -> None:
 
     with pytest.raises(RuntimeError, match="No connection"):
         service.refresh(_job())
+
+
+def test_a_failed_pick_never_stops_the_render() -> None:
+    stage = TimelinePipelineStage.__new__(TimelinePipelineStage)
+    stage._smart_edit_service = SmartEditService(
+        llm_service=_StubLLM("", success=False)  # type: ignore[arg-type]
+    )
+
+    warning = stage._make_smart_picks(SimpleNamespace(job=_job()))  # type: ignore[arg-type]
+
+    assert "genre's usual edit" in warning and "No connection" in warning

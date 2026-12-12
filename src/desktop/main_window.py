@@ -313,6 +313,13 @@ class MainWindow(QMainWindow):
                     f"{_CLOSE_RENDER_WAIT_TIMEOUT_SECONDS:.0f}s."
                 )
 
+        smart_edit = self._detail_view.editing_timeline.smart_edit
+
+        if smart_edit.has_pending():
+            smart_edit.wait_for_pending(
+                timeout_ms=int(_CLOSE_RENDER_WAIT_TIMEOUT_SECONDS * 1000)
+            )
+
         self._shutdown_browser_workers()
 
         super().closeEvent(event)

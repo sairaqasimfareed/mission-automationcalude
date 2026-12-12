@@ -14,7 +14,10 @@ from pathlib import Path
 
 from src.models.audio_timeline import AudioTimeline
 from src.models.audio_track import AudioTrack, AudioTrackType
-from src.models.editing_directives import SceneEditingDirectives
+from src.models.editing_directives import (
+    SceneEditingDirectives,
+    TransitionDirective,
+)
 from src.models.resolved_voice_blueprint import ResolvedVoiceBlueprint
 from src.models.scene import Scene
 from src.models.video_clip import VideoClip
@@ -194,6 +197,11 @@ class CutPreviewService:
 
             fitted.sound_effects = []
             wanted.append(fitted)
+
+        # The preview starts and ends in the middle of the video: no fade from or to black at its edges.
+        if wanted:
+            wanted[0].transition_in = TransitionDirective()
+            wanted[-1].transition_out = TransitionDirective()
 
         return wanted
 

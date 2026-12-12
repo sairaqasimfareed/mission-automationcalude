@@ -5,10 +5,7 @@ from uuid import UUID
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox,
-    QFormLayout,
     QFrame,
-    QHBoxLayout,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -16,43 +13,12 @@ from PySide6.QtWidgets import (
 
 from src.desktop.job_store import JobStore
 from src.desktop.scroll_preservation import keep_scroll_on_refresh
-from src.desktop.widgets import badge, button, card, muted, small_muted, subheading
-from src.models.editing_directives import (
-    CameraDirective,
-    MusicDirective,
-    SceneEditingDirectives,
-    TransitionDirective,
-)
-from src.models.effect_registry import EffectCategory
-from src.models.scene import Scene
+from src.desktop.views.smart_edit_card import SmartEditController
+from src.desktop.widgets import badge, card, muted, small_muted, subheading
 from src.models.video_job import VideoJob
 from src.models.video_timeline_item import VideoTimelineItem
-from src.services.effect_registry_service import EffectRegistryService
 
 _LEFT = Qt.AlignmentFlag.AlignLeft
-
-_NO_OVERRIDE = "(genre default)"
-_NO_MUSIC = "(no music - disable)"
-
-_registry = EffectRegistryService.with_default_presets()
-
-_CAMERA_CHOICES = [_NO_OVERRIDE] + [
-    preset.preset_id
-    for preset in _registry.list_by_category(EffectCategory.CAMERA)
-    if preset.preset_id != "camera.none"
-]
-
-_TRANSITION_CHOICES = [_NO_OVERRIDE] + [
-    preset.preset_id
-    for preset in _registry.list_by_category(EffectCategory.TRANSITION)
-    if preset.preset_id != "transition.cut"
-]
-
-_MUSIC_CHOICES = [_NO_OVERRIDE, _NO_MUSIC] + [
-    preset.preset_id
-    for preset in _registry.list_by_category(EffectCategory.MUSIC)
-    if preset.preset_id != "music.none"
-]
 
 
 class EditingTimelineView(QWidget):
@@ -77,12 +43,19 @@ class EditingTimelineView(QWidget):
         *,
         job_store: JobStore,
         on_change: Callable[[], None],
+        render_runtime_factory: object | None = None,
     ) -> None:
         super().__init__()
 
         self._job_store = job_store
         self._on_change = on_change
         self._job_id: UUID | None = None
+        self.smart_edit = SmartEditController(
+            job_store=job_store,
+            runtime_factory=render_runtime_factory,
+            on_change=on_change,
+            current_job_id=lambda: self._job_id,
+        )
 
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(0, 0, 0, 0)
@@ -118,176 +91,8 @@ class EditingTimelineView(QWidget):
             if widget is not None:
                 widget.deleteLater()
 
-        self._build_overrides_card(job)
+        self.smart_edit.build(job, self._layout)
         self._build_timeline_card(job)
-
-    def _build_overrides_card(self, job: VideoJob) -> None:
-        frame, layout = card("Scene overrides", icon_name="clapper")
-
-        if not job.scenes:
-            layout.addWidget(
-                small_muted("Plan scenes in Content Studio to set overrides.")
-            )
-            self._layout.addWidget(frame)
-
-            return
-
-        layout.addWidget(
-            small_muted(
-                "Override camera motion, transitions, or music for one "
-                "scene. Unchanged controls keep the genre default. "
-                "Overrides apply the next time this project is "
-                "rendered."
-            )
-        )
-
-        for scene in sorted(job.scenes, key=lambda item: item.scene_number):
-            layout.addLayout(self._override_row(job, scene))
-
-        self._layout.addWidget(frame)
-
-    def _override_row(self, job: VideoJob, scene: Scene) -> QVBoxLayout:
-        row_layout = QVBoxLayout()
-        row_layout.setContentsMargins(0, 4, 0, 4)
-        row_layout.setSpacing(4)
-
-        existing = job.scene_editing_overrides.get(scene.scene_number)
-
-        row_layout.addWidget(subheading(f"Scene {scene.scene_number}: {scene.title}"))
-
-        if existing is not None:
-            row_layout.addWidget(badge("override saved"))
-
-        form = QFormLayout()
-        form.setSpacing(6)
-
-        camera_select = QComboBox()
-        camera_select.addItems(_CAMERA_CHOICES)
-        if existing is not None and existing.camera.preset_id in _CAMERA_CHOICES:
-            camera_select.setCurrentText(existing.camera.preset_id)
-        form.addRow("Camera", camera_select)
-
-        transition_in_select = QComboBox()
-        transition_in_select.addItems(_TRANSITION_CHOICES)
-        if (
-            existing is not None
-            and existing.transition_in.preset_id in _TRANSITION_CHOICES
-        ):
-            transition_in_select.setCurrentText(existing.transition_in.preset_id)
-        form.addRow("Transition in", transition_in_select)
-
-        transition_out_select = QComboBox()
-        transition_out_select.addItems(_TRANSITION_CHOICES)
-        if (
-            existing is not None
-            and existing.transition_out.preset_id in _TRANSITION_CHOICES
-        ):
-            transition_out_select.setCurrentText(existing.transition_out.preset_id)
-        form.addRow("Transition out", transition_out_select)
-
-        music_select = QComboBox()
-        music_select.addItems(_MUSIC_CHOICES)
-        if existing is not None:
-            if existing.music.enabled is False:
-                music_select.setCurrentText(_NO_MUSIC)
-            elif existing.music.preset_id in _MUSIC_CHOICES:
-                music_select.setCurrentText(existing.music.preset_id)
-        form.addRow("Music", music_select)
-
-        row_layout.addLayout(form)
-
-        button_row = QHBoxLayout()
-
-        save_button = button("Save override", variant="primary", icon_name="check")
-        save_button.clicked.connect(
-            lambda: self._handle_save_override(
-                scene_number=scene.scene_number,
-                camera_select=camera_select,
-                transition_in_select=transition_in_select,
-                transition_out_select=transition_out_select,
-                music_select=music_select,
-            )
-        )
-        button_row.addWidget(save_button)
-
-        if existing is not None:
-            clear_button = button(
-                "Clear override", variant="ghost", icon_name="x-circle"
-            )
-            clear_button.clicked.connect(
-                lambda: self._handle_clear_override(scene.scene_number)
-            )
-            button_row.addWidget(clear_button)
-
-        button_row.addStretch(1)
-        row_layout.addLayout(button_row)
-
-        return row_layout
-
-    def _handle_save_override(
-        self,
-        *,
-        scene_number: int,
-        camera_select: QComboBox,
-        transition_in_select: QComboBox,
-        transition_out_select: QComboBox,
-        music_select: QComboBox,
-    ) -> None:
-        job = self._current_job()
-
-        if job is None:
-            return
-
-        camera = (
-            CameraDirective()
-            if camera_select.currentText() == _NO_OVERRIDE
-            else CameraDirective(preset_id=camera_select.currentText())
-        )
-
-        transition_in = (
-            TransitionDirective()
-            if transition_in_select.currentText() == _NO_OVERRIDE
-            else TransitionDirective(
-                preset_id=transition_in_select.currentText(),
-                duration_seconds=0.6,
-            )
-        )
-
-        transition_out = (
-            TransitionDirective()
-            if transition_out_select.currentText() == _NO_OVERRIDE
-            else TransitionDirective(
-                preset_id=transition_out_select.currentText(),
-                duration_seconds=0.6,
-            )
-        )
-
-        music_choice = music_select.currentText()
-
-        if music_choice == _NO_OVERRIDE:
-            music = MusicDirective()
-        elif music_choice == _NO_MUSIC:
-            music = MusicDirective(preset_id="music.none", enabled=False)
-        else:
-            music = MusicDirective(preset_id=music_choice)
-
-        job.scene_editing_overrides[scene_number] = SceneEditingDirectives(
-            scene_number=scene_number,
-            camera=camera,
-            transition_in=transition_in,
-            transition_out=transition_out,
-            music=music,
-        )
-        self._on_change()
-
-    def _handle_clear_override(self, scene_number: int) -> None:
-        job = self._current_job()
-
-        if job is None:
-            return
-
-        job.scene_editing_overrides.pop(scene_number, None)
-        self._on_change()
 
     def _build_timeline_card(self, job: VideoJob) -> None:
         frame, layout = card("Video timeline", icon_name="timeline")

@@ -283,6 +283,7 @@ class ProjectWorkspaceView(QWidget):
         self.editing_timeline = EditingTimelineView(
             job_store=job_store,
             on_change=self.refresh,
+            render_runtime_factory=render_runtime_factory,
         )
         self.quality_center = QualityCenterView(
             job_store=job_store,

@@ -155,6 +155,12 @@ class RenderWorkflowStageFactory:
         return self._asset_workflow_service
 
     @property
+    def smart_edit_service(self) -> SmartEditService | None:
+        """Return the injected Smart editing service."""
+
+        return self._smart_edit_service
+
+    @property
     def genre_profile_registry_service(self) -> GenreProfileRegistryService:
         """Return the injected genre profile registry."""
 

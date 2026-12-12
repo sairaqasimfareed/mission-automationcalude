@@ -196,13 +196,27 @@ class GenreDirectiveGenerationService:
             )
         ]
 
+        # Each rule leaves alone only the scenes where the operator chose THAT kind of thing: picking a
+        # filter for a scene must not bring its dip to black back.
         self._vary_heavy_transitions(
             scenes=scenes,
             directives=directives,
-            protected=set(override_map),
+            protected={
+                number
+                for number, override in override_map.items()
+                if "transition.cut" != override.transition_in.preset_id
+                or "transition.cut" != override.transition_out.preset_id
+            },
         )
+        camera_default = CameraDirective().preset_id
         self._vary_camera_moves(
-            scenes=scenes, directives=directives, protected=set(override_map)
+            scenes=scenes,
+            directives=directives,
+            protected={
+                number
+                for number, override in override_map.items()
+                if override.camera.preset_id != camera_default
+            },
         )
         resolution = self.genre_registry.resolve(genre_id, allow_fallback=True)
         shake_from = (
@@ -215,7 +229,11 @@ class GenreDirectiveGenerationService:
             self._add_camera_shake(
                 scenes=scenes,
                 directives=directives,
-                protected=set(override_map),
+                protected={
+                    number
+                    for number, override in override_map.items()
+                    if override.animations
+                },
                 min_tension=shake_from,
             )
 
