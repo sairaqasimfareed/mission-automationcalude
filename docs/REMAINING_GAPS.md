@@ -1142,3 +1142,5 @@ Built since (2026-12-09): the short-clip slowdown/held frame, the download playa
 - No side-by-side audio test of one scene (current, lower stability, emotion tags) before a full voiceover.
 - The history voice profile pitches down by 1 step after generation and there is no Voice pitch control in Project settings.
 - Tag vocabulary is free text from the AI (lowercase, 1-2 words); no per-genre allowed list yet. Not run against real ElevenLabs v3 yet - try on one project and listen.
+
+- **Genre change does not redo earlier steps (2026-12-12):** see IMPLEMENTATION_STATE.md "Genre changed after import". Scenes, prompts, project look and generated voice made under the old genre are not marked stale; no 're-check genre fit' button exists (the fit check is an LLM call made only at import).

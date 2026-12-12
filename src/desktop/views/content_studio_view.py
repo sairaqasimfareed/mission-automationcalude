@@ -104,6 +104,7 @@ from src.services.content_studio_journey_service import (
 )
 from src.services.enriched_scene_prompt_service import EnrichedScenePromptService
 from src.services.fact_check_service import FactCheckService
+from src.services.genre_change_service import apply_genre_change
 from src.services.genre_profile_registry_service import (
     GenreProfileRegistryService,
 )
@@ -7924,10 +7925,13 @@ class ContentStudioView(QWidget):
             # makes the next stage re-resolve fresh against the
             # genre that is now actually current, restoring the single
             # authority genre_id is supposed to be.
+            previous_genre_id = job.genre_id
+
             if new_genre_id != job.genre_id:
                 job.editorial_profile_snapshot = None
 
             job.genre_id = new_genre_id
+            apply_genre_change(job, previous_genre_id)
             job.target_duration_seconds = duration_seconds_input.value()
             job.platform = Platform(platform_select.currentText())
             job.production_mode = ProductionMode(production_mode_select.currentText())
