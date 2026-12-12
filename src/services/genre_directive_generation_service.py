@@ -21,9 +21,11 @@ from src.models.genre_profile import (
     GenreProfile,
 )
 from src.models.scene import Scene
+from src.models.smart_edit import SmartEditPlan
 from src.services.genre_profile_registry_service import (
     GenreProfileRegistryService,
 )
+from src.services.smart_edit_service import apply_picks
 
 _INTENSITY_ORDER = [
     DirectiveIntensity.VERY_LOW,
@@ -40,6 +42,20 @@ _INTENSITY_ORDER = [
 # without a scene-by-scene preset rewrite.
 _HIGH_TENSION_BEATS = frozenset({"climax", "major_revelation", "escalation"})
 _LOW_TENSION_BEATS = frozenset({"setup", "aftershock"})
+
+
+def transition_overlap_seconds(editing: GenreEditingProfile) -> float:
+    """How much each scene overlaps the next in this genre: its one transition length, or nothing when the
+    genre only hard-cuts. The timing of voice, effects, music and subtitles allows for exactly this.
+    """
+
+    if (
+        editing.transition_in_preset_id == "transition.cut"
+        and editing.transition_out_preset_id == "transition.cut"
+    ):
+        return 0.0
+
+    return float(editing.default_transition_duration_seconds)
 
 
 class GenreDirectiveGenerationService:
@@ -139,6 +155,7 @@ class GenreDirectiveGenerationService:
             ]
             | None
         ) = None,
+        edit_plan: SmartEditPlan | None = None,
     ) -> list[SceneEditingDirectives]:
         """
         Generate directives for multiple scenes.
@@ -201,6 +218,18 @@ class GenreDirectiveGenerationService:
                 protected=set(override_map),
                 min_tension=shake_from,
             )
+
+        apply_picks(
+            scenes=scenes,
+            directives=directives,
+            plan=edit_plan,
+            overrides=override_map,
+            transition_seconds=(
+                transition_overlap_seconds(resolution.profile.editing)
+                if resolution.profile is not None
+                else 0.0
+            ),
+        )
 
         return directives
 

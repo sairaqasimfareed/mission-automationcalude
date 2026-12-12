@@ -13,6 +13,7 @@ from src.models.resolved_editing_blueprint import (
     ResolvedVisualEffectInstruction,
 )
 from src.models.scene import Scene
+from src.models.smart_edit import SmartEditPlan
 from src.models.timeline_validation import (
     TimelineValidationResult,
 )
@@ -90,6 +91,7 @@ class GenreTimelinePipelineService:
         output_resolution: str = "1920x1080",
         frame_rate: int = 30,
         warn_on_blueprint_fallbacks: bool = True,
+        edit_plan: SmartEditPlan | None = None,
     ) -> GenreTimelinePipelineResult:
         """Build one complete genre-aware editing timeline."""
 
@@ -112,6 +114,7 @@ class GenreTimelinePipelineService:
             scenes=ordered_scenes,
             genre_id=normalized_genre_id,
             overrides_by_scene=(overrides_by_scene),
+            edit_plan=edit_plan,
         )
 
         scene_by_number = {scene.scene_number: scene for scene in ordered_scenes}

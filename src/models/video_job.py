@@ -72,6 +72,7 @@ from src.models.script_quality_report import ScriptQualityReport
 from src.models.script_show_cue import ScriptShowCue
 from src.models.script_version import ScriptVersionHistory
 from src.models.shot_planning import CinematicShotPlan
+from src.models.smart_edit import SmartEditPlan
 from src.models.sound_design_plan import SoundDesignPlan
 from src.models.source_suggestion import SceneSourcePlan
 from src.models.specification_enums import AspectRatio
@@ -148,6 +149,9 @@ class VideoJob(MissionBaseModel):
     # The spoken version of each scene's narration (same words plus emotion tags, dashes and ellipses), made by
     # VoicePolishService and reviewed by the operator. Used only when the voice request is built.
     voice_polish: VoicePolishPlan = Field(default_factory=VoicePolishPlan)
+    # "Smart editing" (Project settings): pick a transition, filter and effect per scene before rendering.
+    smart_editing_enabled: bool = True
+    smart_edit_plan: SmartEditPlan | None = None
 
     # `[SHOW: ...]` visuals written into the imported script, taken out of its text at import (see
     # src/services/show_cues.py). When scenes are planned they are matched to scenes and become the

@@ -21,6 +21,7 @@ from src.pipeline.timeline_stage import (
 )
 from src.pipeline.voice_stage import VoicePipelineStage
 from src.providers.google_flow.locators import clamp_to_verified_duration
+from src.services.genre_directive_generation_service import transition_overlap_seconds
 from src.services.genre_profile_registry_service import (
     GenreProfileRegistryService,
 )
@@ -35,6 +36,7 @@ from src.services.render_service import RenderService
 from src.services.scene_asset_workflow_service import (
     SceneAssetWorkflowService,
 )
+from src.services.smart_edit_service import SmartEditService
 from src.services.sound_effect_generation_service import (
     SoundEffectGenerationService,
 )
@@ -79,6 +81,7 @@ class RenderWorkflowStageFactory:
         production_render_service: ProductionRenderService | None = None,
         top10_countdown_service: Top10CountdownService | None = None,
         render_output_root: Path | str | None = None,
+        smart_edit_service: SmartEditService | None = None,
     ) -> None:
         if render_service is not None and production_render_service is not None:
             raise ValueError(
@@ -111,6 +114,8 @@ class RenderWorkflowStageFactory:
         # job then renders through the normal composite path with no
         # countdown splice, rather than failing.
         self._top10_countdown_service = top10_countdown_service
+
+        self._smart_edit_service = smart_edit_service
 
         self._render_service = render_service
 
@@ -324,20 +329,12 @@ class RenderWorkflowStageFactory:
         except (KeyError, ValueError):
             resolved_genre_profile = None
 
-        # A genre that hard-cuts both ways (comedy, medical) has NO overlap at its cuts, so nothing is
-        # shortened there: the timing code must not subtract a crossfade at every cut, or voice, effects,
-        # music and subtitles end up ahead of the picture by that much per cut (0.25 s x ~30 cuts in a
-        # comedy video, 2026-12-11).
+        # A genre that only hard-cuts has no overlap, so the timing code must not subtract a crossfade at
+        # every cut (voice ran ahead of the picture, 2026-12-11).
         transition_duration_seconds = (
-            0.0
-            if resolved_genre_profile is None
-            or (
-                resolved_genre_profile.editing.transition_in_preset_id
-                == "transition.cut"
-                and resolved_genre_profile.editing.transition_out_preset_id
-                == "transition.cut"
-            )
-            else resolved_genre_profile.editing.default_transition_duration_seconds
+            transition_overlap_seconds(resolved_genre_profile.editing)
+            if resolved_genre_profile is not None
+            else 0.0
         )
 
         letterbox_enabled = (
@@ -372,6 +369,7 @@ class RenderWorkflowStageFactory:
             output_resolution=(output_resolution),
             frame_rate=frame_rate,
             warn_on_blueprint_fallbacks=(warn_on_blueprint_fallbacks),
+            smart_edit_service=self._smart_edit_service,
         )
 
         render_stage = RenderPipelineStage(

@@ -42,6 +42,7 @@ from src.services.music_track_rules import drop_superseded_whole_video_music
 from src.services.narration_duration_sync_service import (
     sync_real_narration_durations,
 )
+from src.services.smart_edit_service import active_plan
 from src.services.sound_effect_generation_service import SoundEffectGenerationService
 from src.services.voice_cast_service import attach_line_blueprints, narrator_profile_id
 from src.services.voice_generation_service import VoiceGenerationService
@@ -265,6 +266,7 @@ class MediaGenerationPipeline:
             scenes=job.scenes,
             clips=job.video_clips,
             genre_id=job.genre_id,
+            edit_plan=active_plan(job),
         )
         job.video_timeline = result.timeline
 

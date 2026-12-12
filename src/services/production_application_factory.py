@@ -70,6 +70,7 @@ from src.services.scene_asset_workflow_service import (
 from src.services.secrets.provider_secret_manager import (
     SecretStore,
 )
+from src.services.smart_edit_service import SmartEditService
 from src.services.sound_effect_generation_service import (
     SoundEffectGenerationService,
 )
@@ -530,6 +531,7 @@ class ProductionApplicationFactory:
             top10_countdown_service=top10_countdown_service,
             sound_effect_generation_service=(sound_effect_generation_service),
             render_output_root=self._render_output_root,
+            smart_edit_service=SmartEditService(llm_service=infrastructure.llm_service),
             **(
                 {
                     "production_render_service": (self._production_render_service),

@@ -19,6 +19,7 @@ from src.services.clip_real_length import correct_short_clip_lengths
 from src.services.genre_timeline_pipeline_service import (
     GenreTimelinePipelineService,
 )
+from src.services.smart_edit_service import SmartEditService, active_plan
 
 
 class TimelinePipelineStage(BasePipelineStage):
@@ -46,6 +47,7 @@ class TimelinePipelineStage(BasePipelineStage):
         output_resolution: str = "1920x1080",
         frame_rate: int = 30,
         warn_on_blueprint_fallbacks: bool = True,
+        smart_edit_service: SmartEditService | None = None,
     ) -> None:
         normalized_genre_id = genre_id.strip().lower()
 
@@ -73,6 +75,8 @@ class TimelinePipelineStage(BasePipelineStage):
         self._frame_rate = frame_rate
 
         self._warn_on_blueprint_fallbacks = warn_on_blueprint_fallbacks
+
+        self._smart_edit_service = smart_edit_service
 
     @property
     def stage_name(
@@ -122,6 +126,8 @@ class TimelinePipelineStage(BasePipelineStage):
         # A clip stored longer than its file would end the picture early (see clip_real_length).
         correct_short_clip_lengths(context.job.video_clips)
 
+        smart_warning = self._make_smart_picks(context)
+
         pipeline_result = self._timeline_service.build(
             scenes=list(context.job.scenes),
             clips=list(context.job.video_clips),
@@ -130,13 +136,35 @@ class TimelinePipelineStage(BasePipelineStage):
             output_resolution=(self._output_resolution),
             frame_rate=(self._frame_rate),
             warn_on_blueprint_fallbacks=(self._warn_on_blueprint_fallbacks),
+            edit_plan=active_plan(context.job),
         )
 
-        return self._translate_result(
+        result = self._translate_result(
             context=context,
             pipeline_result=(pipeline_result),
             started_at=start_time,
         )
+
+        if smart_warning:
+            result.warnings.append(smart_warning)
+
+        return result
+
+    def _make_smart_picks(self, context: StageContext) -> str:
+        """With Smart editing on, pick per-scene transitions/filters/effects before the first render. A
+        failure never stops the render: it uses the genre's own defaults and says so."""
+
+        if self._smart_edit_service is None:
+            return ""
+
+        try:
+            self._smart_edit_service.refresh(context.job)
+        except (RuntimeError, ValueError) as error:
+            return (
+                f"Smart editing was skipped, so the genre's usual edit is used: {error}"
+            )
+
+        return ""
 
     def _translate_result(
         self,
