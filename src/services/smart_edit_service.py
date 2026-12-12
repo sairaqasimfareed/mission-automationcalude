@@ -451,6 +451,29 @@ def apply_picks(
                     side.duration_seconds = transition_seconds
                     side.preset_id = preset_id
 
+        # The operator's cut choice goes on BOTH sides: at a boundary where the two differ the render takes
+        # the incoming scene's, so a one-sided choice used to be ignored.
+        if following is not None and transition_seconds > 0:
+            next_override = overrides.get(following.scene_number)
+            chosen = None
+
+            if (
+                next_override is not None
+                and next_override.transition_in.preset_id != "transition.cut"
+            ):
+                chosen = next_override.transition_in.preset_id
+
+            if (
+                override is not None
+                and override.transition_out.preset_id != "transition.cut"
+            ):
+                chosen = override.transition_out.preset_id
+
+            if chosen is not None:
+                for side in (scene_directives.transition_out, following.transition_in):
+                    side.duration_seconds = transition_seconds
+                    side.preset_id = chosen
+
         planned_filter = (
             FILTERS[choice.filter] if choice is not None and choice.filter else None
         )

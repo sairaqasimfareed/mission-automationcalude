@@ -7,6 +7,7 @@ from src.models.editing_directives import (
 )
 from src.models.video_job import VideoJob
 from src.providers.google_flow.clip_profile import flow_clip_profile_for
+from src.services.cut_preview_service import CutPreviewService
 from src.services.genre_voice_directive_generation_service import (
     GenreVoiceDirectiveGenerationService,
 )
@@ -20,6 +21,7 @@ from src.services.pipeline_checkpoint_storage_service import (
 from src.services.pipeline_resume_planner_service import (
     PipelineResumePlannerService,
 )
+from src.services.production_render_service import ProductionRenderService
 from src.services.render_orchestrator_service import (
     RenderOrchestratorService,
 )
@@ -105,6 +107,21 @@ class ProjectRenderRuntimeFactory:
         self,
     ) -> PipelineResumePlannerService | None:
         return self._resume_planner_service
+
+    def preview_service(self) -> CutPreviewService:
+        """A renderer for a few seconds of one cut or scene, built from the same parts as a full render."""
+
+        stages = self._stage_factory
+
+        return CutPreviewService(
+            genre_timeline_service=stages.genre_timeline_service,
+            genre_registry=stages.genre_profile_registry_service,
+            production_render_service=(
+                stages.production_render_service or ProductionRenderService()
+            ),
+            voice_directive_service=self._voice_directive_generation_service,
+            voice_resolution_runtime=self._voice_resolution_runtime,
+        )
 
     def build(
         self,

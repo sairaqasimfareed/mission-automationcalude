@@ -92,6 +92,7 @@ class GenreTimelinePipelineService:
         frame_rate: int = 30,
         warn_on_blueprint_fallbacks: bool = True,
         edit_plan: SmartEditPlan | None = None,
+        prepared_directives: list[SceneEditingDirectives] | None = None,
     ) -> GenreTimelinePipelineResult:
         """Build one complete genre-aware editing timeline."""
 
@@ -110,7 +111,9 @@ class GenreTimelinePipelineService:
             key=lambda scene: scene.scene_number,
         )
 
-        directives = self.genre_directive_service.generate_many(
+        # prepared_directives: already worked out for the WHOLE video (a preview of a few scenes must show
+        # what the full render shows, and the genre's rules depend on a scene's neighbours).
+        directives = prepared_directives or self.genre_directive_service.generate_many(
             scenes=ordered_scenes,
             genre_id=normalized_genre_id,
             overrides_by_scene=(overrides_by_scene),

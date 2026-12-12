@@ -155,6 +155,12 @@ class RenderWorkflowStageFactory:
         return self._asset_workflow_service
 
     @property
+    def genre_profile_registry_service(self) -> GenreProfileRegistryService:
+        """Return the injected genre profile registry."""
+
+        return self._genre_profile_registry_service
+
+    @property
     def genre_timeline_service(
         self,
     ) -> GenreTimelinePipelineService:

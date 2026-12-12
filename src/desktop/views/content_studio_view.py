@@ -1639,6 +1639,15 @@ class ContentStudioView(QWidget):
         )
         form.addRow("Scene length", scene_length_select)
 
+        smart_editing_box = QCheckBox("Smart editing")
+        smart_editing_box.setChecked(job.smart_editing_enabled)
+        smart_editing_box.setToolTip(
+            "On: before rendering, the app picks a transition, a colour filter and an effect for each "
+            "scene from what happens in it (one Claude call). Off: the genre's usual look on every "
+            "scene. Either way you can change any scene on the Timeline tab."
+        )
+        form.addRow("Editing", smart_editing_box)
+
         # This project's own style line, added as the first words of every clip prompt. Empty = the
         # default saved in Settings.
         style_line_input = QLineEdit()
@@ -1760,6 +1769,7 @@ class ContentStudioView(QWidget):
                 target_country_input=target_country_input,
                 hold_select=hold_select,
                 scene_length_select=scene_length_select,
+                smart_editing_box=smart_editing_box,
                 style_line_input=style_line_input,
                 music_mode_select=music_mode_select,
                 pace_select=pace_select,
@@ -7905,6 +7915,7 @@ class ContentStudioView(QWidget):
         video_provider_select: QComboBox | None = None,
         hold_select: QComboBox | None = None,
         scene_length_select: QComboBox | None = None,
+        smart_editing_box: QCheckBox | None = None,
         style_line_input: QLineEdit | None = None,
         music_mode_select: QComboBox | None = None,
         pace_select: QComboBox | None = None,
@@ -7948,6 +7959,8 @@ class ContentStudioView(QWidget):
                 job.video_provider = VideoProvider(video_provider_select.currentData())
             if hold_select is not None:
                 job.scene_hold_seconds = hold_select.currentData()
+            if smart_editing_box is not None:
+                job.smart_editing_enabled = smart_editing_box.isChecked()
             if scene_length_select is not None:
                 job.short_scenes = bool(scene_length_select.currentData())
             if style_line_input is not None:
@@ -7986,6 +7999,7 @@ class ContentStudioView(QWidget):
                     target_country_input=target_country_input,
                     hold_select=hold_select,
                     scene_length_select=scene_length_select,
+                    smart_editing_box=smart_editing_box,
                     style_line_input=style_line_input,
                     music_mode_select=music_mode_select,
                     pace_select=pace_select,
