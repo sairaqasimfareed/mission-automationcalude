@@ -57,6 +57,20 @@ class TransitionExecutionService:
         "slide_down",
         "pixelize",
         "circle_crop",
+        "smooth_left",
+        "smooth_right",
+        "smooth_up",
+        "smooth_down",
+        "circle_open",
+        "circle_close",
+        "zoom_in",
+        "blur",
+        "white_flash",
+        "clock_wipe",
+        "cover_left",
+        "cover_right",
+        "reveal_left",
+        "reveal_right",
     }
 
     def __init__(

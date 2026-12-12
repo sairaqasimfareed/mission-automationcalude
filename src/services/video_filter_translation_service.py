@@ -72,6 +72,7 @@ class VideoFilterTranslationService:
         "animation.slow_pan_vertical",
         "animation.gentle_zoom_pulse",
         "animation.camera_shake",
+        "animation.punch_in",
     }
 
     def translate_scene_node(
@@ -731,6 +732,21 @@ class VideoFilterTranslationService:
                 enable=enable,
             )
 
+        if execution.preset_id in (
+            "visual.soft_glow",
+            "visual.film_flicker",
+            "visual.blur_in",
+        ):
+            return self._translate_look_effect(
+                render_node=render_node,
+                preset_id=execution.preset_id,
+                input_label=input_label,
+                output_label=output_label,
+                capabilities=capabilities,
+                enable=enable,
+                start_seconds=execution.local_start_offset_seconds,
+            )
+
         grade_params = self._PARAMETRIC_GRADE_PRESETS.get(execution.preset_id)
 
         if grade_params is not None:
@@ -755,6 +771,86 @@ class VideoFilterTranslationService:
             )
 
         raise ValueError("Unsupported FFmpeg visual preset: " f"{execution.preset_id}.")
+
+    # Blur-into-focus: (strength, from, to) in seconds after the scene starts - a short stepped ramp,
+    # because FFmpeg's blur strength cannot itself change over time.
+    _BLUR_IN_STEPS = ((14.0, 0.0, 0.2), (8.0, 0.2, 0.4), (3.0, 0.4, 0.6))
+
+    def _translate_look_effect(
+        self,
+        *,
+        render_node: RenderNode,
+        preset_id: str,
+        input_label: str,
+        output_label: str,
+        capabilities: FFmpegCapabilities,
+        enable: str,
+        start_seconds: float,
+    ) -> VideoFilterTranslation:
+        if preset_id == "visual.blur_in":
+            steps = [
+                (
+                    "gblur",
+                    {
+                        "sigma": self._number(sigma),
+                        "enable": self._enable_expression(
+                            start_seconds + begin, start_seconds + end
+                        ),
+                    },
+                )
+                for sigma, begin, end in self._BLUR_IN_STEPS
+            ]
+        elif preset_id == "visual.film_flicker":
+            steps = [
+                (
+                    "eq",
+                    {
+                        "brightness": "'0.035*sin(2*PI*t*11)+0.02*sin(2*PI*t*5)'",
+                        "eval": "frame",
+                        "enable": enable,
+                    },
+                )
+            ]
+        else:  # soft glow: a negative unsharp softens and lifts the highlights
+            steps = [
+                (
+                    "unsharp",
+                    {
+                        "luma_msize_x": "13",
+                        "luma_msize_y": "13",
+                        "luma_amount": "-0.9",
+                        "enable": enable,
+                    },
+                ),
+                ("eq", {"brightness": "0.03", "enable": enable}),
+            ]
+
+        filters: list[FilterNode] = []
+        previous = input_label
+
+        for index, (name, options) in enumerate(steps):
+            self._require_filter(capabilities, name)
+            label = (
+                output_label if index == len(steps) - 1 else f"{output_label}_fx{index}"
+            )
+            filters.append(
+                FilterNode(
+                    media_type=FilterMediaType.VIDEO,
+                    filter_name=name,
+                    input_labels=[previous],
+                    output_labels=[label],
+                    options=options,
+                    source_render_node_id=str(render_node.id),
+                )
+            )
+            previous = label
+
+        return self._active(
+            render_node=render_node,
+            input_label=input_label,
+            output_label=output_label,
+            filters=filters,
+        )
 
     # REQ-12, 2026-09-23: fixed pixel margin from the frame edge for
     # the top10 countdown rank badge - top-right corner, matching the
@@ -964,6 +1060,50 @@ class VideoFilterTranslationService:
                 "bm": "-0.06",
                 "bh": "-0.08",
             },
+        ),
+        "visual.faded_photo": _ParametricGradeSpec(
+            brightness=0.05,
+            contrast=0.85,
+            saturation=0.4,
+            color_balance={"rm": "0.08", "rh": "0.08", "bh": "-0.08"},
+        ),
+        "visual.vintage_film": _ParametricGradeSpec(
+            brightness=0.0,
+            contrast=1.08,
+            saturation=0.75,
+            color_balance={
+                "rm": "0.06",
+                "rh": "0.05",
+                "gh": "0.02",
+                "bh": "-0.10",
+                "bs": "0.04",
+            },
+        ),
+        "visual.noir": _ParametricGradeSpec(
+            brightness=-0.02,
+            contrast=1.4,
+            saturation=0.0,
+            color_balance=None,
+        ),
+        "visual.cold_night": _ParametricGradeSpec(
+            brightness=-0.07,
+            contrast=1.1,
+            saturation=0.7,
+            color_balance={"bm": "0.08", "bh": "0.10", "rh": "-0.08", "bs": "0.10"},
+        ),
+        "visual.soft_dreamy": _ParametricGradeSpec(
+            brightness=0.04,
+            contrast=0.92,
+            saturation=1.08,
+            color_balance={"rh": "0.04", "bh": "0.03"},
+            gamma=1.1,
+        ),
+        "visual.bright_daylight": _ParametricGradeSpec(
+            brightness=0.05,
+            contrast=1.06,
+            saturation=1.15,
+            color_balance=None,
+            gamma=1.12,
         ),
         "visual.clean_neutral": _ParametricGradeSpec(
             brightness=0.02,
@@ -1206,6 +1346,16 @@ class VideoFilterTranslationService:
                 "Slow vertical pan uses an FFmpeg "
                 "single-layer pan/zoom approximation."
             )
+
+        elif execution.preset_id == "animation.punch_in":
+            # A quick push at about a third of the way in, then it holds.
+            start_frame = round(total_frames * 0.35)
+            zoom_expression = (
+                f"'if(lt(on,{start_frame}),1,min(1.10,1+(on-{start_frame})*0.02))'"
+            )
+            x_expression = "'iw/2-(iw/zoom/2)'"
+            y_expression = "'ih/2-(ih/zoom/2)'"
+            warning = "Punch-in zoom uses an FFmpeg single-layer zoom."
 
         else:
             zoom_expression = "'1+0.015*(1+sin(2*PI*on/" f"{total_frames}" "))'"
@@ -1488,6 +1638,20 @@ class VideoFilterTranslationService:
             "slide_down": "slidedown",
             "circle_crop": "circlecrop",
             "pixelize": "pixelize",
+            "smooth_left": "smoothleft",
+            "smooth_right": "smoothright",
+            "smooth_up": "smoothup",
+            "smooth_down": "smoothdown",
+            "circle_open": "circleopen",
+            "circle_close": "circleclose",
+            "zoom_in": "zoomin",
+            "blur": "hblur",
+            "white_flash": "fadewhite",
+            "clock_wipe": "radial",
+            "cover_left": "coverleft",
+            "cover_right": "coverright",
+            "reveal_left": "revealleft",
+            "reveal_right": "revealright",
         }
 
         result = mapping.get(transition_type)
