@@ -1088,6 +1088,7 @@ class RenderWorkspaceView(QWidget):
             self._policy_service.evaluate(result.job)
 
         self._job_store.set_render_result(job_id, result)
+        self._keep_smart_picks(job_id, result.job)
 
         if result.success:
             # Everything made FROM the previous render is now stale.
@@ -1097,6 +1098,18 @@ class RenderWorkspaceView(QWidget):
 
         if job_id == self._job_id:
             self._on_change()
+
+    def _keep_smart_picks(self, job_id: UUID, rendered: VideoJob) -> None:
+        """Save the picks Smart editing made during the render, so the Timeline tab shows them after a
+        restart and the next render reuses them instead of asking again."""
+
+        job = self._job_store.get(job_id)
+
+        if job is None or rendered.smart_edit_plan is None:
+            return
+
+        job.smart_edit_plan = rendered.smart_edit_plan
+        self._job_store.add(job)
 
     def _handle_render_failed(self, message: str) -> None:
         worker = self.sender()
