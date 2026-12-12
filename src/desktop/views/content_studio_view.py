@@ -5262,8 +5262,16 @@ class ContentStudioView(QWidget):
             )
         )
 
-        if result.mismatches:
-            for mismatch in result.mismatches:
+        # A genre warning made for a genre the project no longer has is out of date (also covers projects
+        # whose genre was changed before changing it cleared the warning).
+        mismatches = [
+            mismatch
+            for mismatch in result.mismatches
+            if not (mismatch.field == "genre" and mismatch.expected != job.genre_id)
+        ]
+
+        if mismatches:
+            for mismatch in mismatches:
                 layout.addWidget(
                     status_label(
                         f"[{mismatch.field}] expected {mismatch.expected}, "
