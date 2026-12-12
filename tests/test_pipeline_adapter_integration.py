@@ -45,6 +45,7 @@ from src.models.script import (
     Script,
     ScriptStatus,
 )
+from src.models.smart_edit import SmartEditPlan
 from src.models.timeline_validation import (
     TimelineValidationResult,
 )
@@ -225,6 +226,7 @@ class SyntheticTimelineService(GenreTimelinePipelineService):
         output_resolution: str = "1920x1080",
         frame_rate: int = 30,
         warn_on_blueprint_fallbacks: bool = True,
+        edit_plan: SmartEditPlan | None = None,
     ) -> GenreTimelinePipelineResult:
         del scenes
         del overrides_by_scene

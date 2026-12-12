@@ -34,9 +34,9 @@ def _requires_overlap(preset) -> bool:  # type: ignore[no-untyped-def]
     )
 
 
-def test_the_registry_really_holds_the_thirteen_transitions() -> None:
-    assert len(_TRANSITIONS) == 13
-    assert len(_NON_CUT) == 12
+def test_the_registry_really_holds_every_transition() -> None:
+    assert len(_TRANSITIONS) == 27
+    assert len(_NON_CUT) == 26
 
 
 @pytest.mark.parametrize("preset", _NON_CUT, ids=lambda p: p.preset_id)
